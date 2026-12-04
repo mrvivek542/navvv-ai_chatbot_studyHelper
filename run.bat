@@ -3,6 +3,9 @@ setlocal
 echo ========================================================
 echo         StudyMind AI - Starting Application
 echo ========================================================
+echo [INFO] Ensure PostgreSQL is running (e.g. docker compose up -d postgres)
+echo [INFO] and DB_URL, DB_USER, DB_PASSWORD, GEMINI_API_KEY are set.
+echo.
 
 REM Check if mvn is available in system PATH
 where mvn >nul 2>nul

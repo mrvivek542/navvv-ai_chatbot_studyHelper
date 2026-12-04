@@ -8,25 +8,39 @@ import java.util.List;
 
 /**
  * Conversation entity representing a student's study session.
- *
- * OOP / Viva Concepts:
- * - Entity Encapsulation: State is protected via private fields and accessed via getters/setters.
- * - Composition (One-to-Many Relationship): A Conversation "has-a" collection of Messages.
- * - CascadeType.ALL: Operations (persist, remove) on a Conversation cascade down to its child messages.
  */
 @Entity
-@Table(name = "conversations")
+@Table(name = "conversations", indexes = {
+        @Index(name = "idx_conversation_user", columnList = "user_id"),
+        @Index(name = "idx_conversation_owner", columnList = "owner_id")
+})
 public class Conversation {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 120)
     private String title;
 
-    @Column(nullable = false)
+    @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
+    @Column(name = "owner_id", nullable = false, length = 128)
+    private String ownerId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
+    @JsonIgnore
+    private User user;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "active_document_id")
+    @JsonIgnore
+    private StudyDocument activeDocument;
 
     @OneToMany(mappedBy = "conversation", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("timestamp ASC")
@@ -34,7 +48,10 @@ public class Conversation {
     private List<ChatMessage> messages = new ArrayList<>();
 
     public Conversation() {
-        this.createdAt = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now();
+        this.createdAt = now;
+        this.updatedAt = now;
+        this.ownerId = "guest:default";
     }
 
     public Conversation(String title) {
@@ -42,9 +59,23 @@ public class Conversation {
         this.title = title;
     }
 
+    public Conversation(String title, User user) {
+        this(title);
+        this.user = user;
+        if (user != null) {
+            this.ownerId = "user:" + user.getUsername();
+        }
+    }
+
+    public Conversation(String title, String ownerId) {
+        this(title);
+        this.ownerId = (ownerId != null && !ownerId.trim().isEmpty()) ? ownerId.trim() : "guest:default";
+    }
+
     public void addMessage(ChatMessage message) {
         messages.add(message);
         message.setConversation(this);
+        this.updatedAt = LocalDateTime.now();
     }
 
     public Long getId() {
@@ -60,7 +91,7 @@ public class Conversation {
     }
 
     public void setTitle(String title) {
-        this.title = title;
+        this.title = title != null ? title.trim() : "Study Session";
     }
 
     public LocalDateTime getCreatedAt() {
@@ -69,6 +100,41 @@ public class Conversation {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
+    }
+
+    public StudyDocument getActiveDocument() {
+        return activeDocument;
+    }
+
+    public void setActiveDocument(StudyDocument activeDocument) {
+        this.activeDocument = activeDocument;
+    }
+
+    public String getOwnerId() {
+        return ownerId;
+    }
+
+    public void setOwnerId(String ownerId) {
+        this.ownerId = ownerId;
+    }
+
+    public User getUser() {
+        return user;
+    }
+
+    public void setUser(User user) {
+        this.user = user;
+        if (user != null) {
+            this.ownerId = "user:" + user.getUsername();
+        }
     }
 
     public List<ChatMessage> getMessages() {

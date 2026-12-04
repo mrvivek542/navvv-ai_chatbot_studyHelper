@@ -11,21 +11,24 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Set;
 
 /**
- * GeminiAIService implements AIService using pure Java standard library (java.net.http.HttpClient).
- *
- * OOP / Viva Concept:
- * - Implementation of Interface (Polymorphism): implements AIService.
- * - Encapsulation: Network details, API endpoints, JSON serialization/deserialization
- *   are encapsulated within this class.
- * - Dependency Injection: API key is injected via @Value from environment variables,
- *   preventing credential exposure.
+ * GeminiAIService implements AIService using pure Java standard library (java.net.http.HttpClient)
+ * with hardened API key handling and model whitelisting.
  */
 @Service
 public class GeminiAIService implements AIService {
 
     private static final Logger logger = LoggerFactory.getLogger(GeminiAIService.class);
+
+    private static final Set<String> ALLOWED_MODELS = Set.of(
+            "gemini-3.5-flash-lite",
+            "gemini-1.5-flash",
+            "gemini-1.5-pro",
+            "gemini-2.0-flash",
+            "gemini-2.5-flash"
+    );
 
     private final HttpClient httpClient;
 
@@ -57,11 +60,15 @@ public class GeminiAIService implements AIService {
             return "Please enter a valid message.";
         }
 
-        String chosenModel = (modelName != null && !modelName.trim().isEmpty()) ? modelName.trim() : this.model;
+        // Validate and sanitize requested model name against whitelist
+        String chosenModel = (modelName != null && ALLOWED_MODELS.contains(modelName.trim())) 
+                ? modelName.trim() 
+                : this.model;
 
         try {
+            // Secure API key transport: Header based (never in URL query params)
             String url = "https://generativelanguage.googleapis.com/v1beta/models/" 
-                    + chosenModel + ":generateContent?key=" + apiKey.trim();
+                    + chosenModel + ":generateContent";
 
             String escapedPrompt = escapeJson(prompt);
             String requestBody = "{\"contents\":[{\"parts\":[{\"text\":\"" + escapedPrompt + "\"}]}]}";
@@ -70,6 +77,7 @@ public class GeminiAIService implements AIService {
                     .uri(URI.create(url))
                     .timeout(Duration.ofSeconds(30))
                     .header("Content-Type", "application/json")
+                    .header("x-goog-api-key", apiKey.trim())
                     .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                     .build();
 
@@ -78,7 +86,7 @@ public class GeminiAIService implements AIService {
             if (response.statusCode() == 200) {
                 return extractTextFromResponse(response.body());
             } else {
-                logger.error("Gemini API responded with status {}: {}", response.statusCode(), response.body());
+                logger.error("Gemini API responded with status: {}", response.statusCode());
                 if (response.statusCode() == 400) {
                     return "AI Request Error: Invalid request or unsupported prompt structure.";
                 } else if (response.statusCode() == 403 || response.statusCode() == 401) {
@@ -102,7 +110,8 @@ public class GeminiAIService implements AIService {
     }
 
     /**
-     * Extracts response text from Gemini's JSON without heavy external dependencies.
+     * Extracts response text from Gemini's JSON without heavy external dependencies
+     * and caps output length to prevent excessive memory usage.
      */
     private String extractTextFromResponse(String json) {
         try {
@@ -115,8 +124,9 @@ public class GeminiAIService implements AIService {
             startIndex += marker.length();
             StringBuilder sb = new StringBuilder();
             boolean escaped = false;
+            int maxChars = 16000;
 
-            for (int i = startIndex; i < json.length(); i++) {
+            for (int i = startIndex; i < json.length() && sb.length() < maxChars; i++) {
                 char c = json.charAt(i);
                 if (escaped) {
                     if (c == 'n') sb.append('\n');

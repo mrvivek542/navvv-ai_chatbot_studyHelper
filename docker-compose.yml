@@ -1,0 +1,57 @@
+# ==========================================================
+# StudyMind AI — Local PostgreSQL + App Docker Compose Stack
+# ==========================================================
+# Usage:
+#   1. Copy .env.example to .env and set your secrets
+#   2. Start PostgreSQL only (for local mvn spring-boot:run):
+#        docker compose up -d postgres
+#   3. Or start PostgreSQL + Spring Boot app together:
+#        docker compose --profile full up --build -d
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: studymind-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-studymind}
+      POSTGRES_USER: ${POSTGRES_USER:-studymind}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env or environment}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - studymind_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-studymind} -d ${POSTGRES_DB:-studymind}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  app:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: studymind-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: ${SERVER_PORT:-8080}
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-studymind}
+      DB_USER: ${POSTGRES_USER:-studymind}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env or environment}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
+      APP_USER_PASSWORD: ${APP_USER_PASSWORD:-}
+      APP_STORAGE_DIR: /app/storage/documents
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    volumes:
+      - studymind_uploads:/app/storage
+
+volumes:
+  studymind_pgdata:
+  studymind_uploads:

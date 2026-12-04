@@ -2,28 +2,35 @@ package com.studymind.controller;
 
 import com.studymind.dto.DocumentUploadResponse;
 import com.studymind.model.ExtractedDocument;
+import com.studymind.security.UserSessionResolver;
 import com.studymind.service.DocumentIngestionService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * REST API Controller handling document uploads and file status.
+ * REST API Controller handling document uploads and file status with per-user isolation.
  */
 @RestController
 @RequestMapping("/api/documents")
 public class DocumentApiController {
 
     private final DocumentIngestionService ingestionService;
+    private final UserSessionResolver sessionResolver;
 
-    public DocumentApiController(DocumentIngestionService ingestionService) {
+    public DocumentApiController(DocumentIngestionService ingestionService, UserSessionResolver sessionResolver) {
         this.ingestionService = ingestionService;
+        this.sessionResolver = sessionResolver;
     }
 
     @PostMapping("/upload")
-    public ResponseEntity<DocumentUploadResponse> uploadFile(@RequestParam("file") MultipartFile file) {
+    public ResponseEntity<DocumentUploadResponse> uploadFile(@RequestParam("file") MultipartFile file,
+                                                            HttpServletRequest request) {
+        String ownerId = sessionResolver.resolveOwnerId(request);
+        com.studymind.model.User user = sessionResolver.resolveUser(request).orElse(null);
         try {
-            ExtractedDocument doc = ingestionService.processUploadedFile(file);
+            ExtractedDocument doc = ingestionService.processUploadedFile(file, ownerId, user);
             return ResponseEntity.ok(DocumentUploadResponse.success(
                     "Study file uploaded and processed successfully!",
                     doc.getFileName(),
@@ -39,8 +46,9 @@ public class DocumentApiController {
     }
 
     @GetMapping("/current")
-    public ResponseEntity<?> getCurrentDocument() {
-        ExtractedDocument doc = ingestionService.getCurrentDocument();
+    public ResponseEntity<?> getCurrentDocument(HttpServletRequest request) {
+        String ownerId = sessionResolver.resolveOwnerId(request);
+        ExtractedDocument doc = ingestionService.getCurrentDocument(ownerId);
         if (doc == null) {
             return ResponseEntity.ok().body(new Object() {
                 public final boolean active = false;
@@ -56,8 +64,9 @@ public class DocumentApiController {
     }
 
     @DeleteMapping("/clear")
-    public ResponseEntity<?> clearDocument() {
-        ingestionService.clearCurrentDocument();
+    public ResponseEntity<?> clearDocument(HttpServletRequest request) {
+        String ownerId = sessionResolver.resolveOwnerId(request);
+        ingestionService.clearCurrentDocument(ownerId);
         return ResponseEntity.ok().build();
     }
 }
