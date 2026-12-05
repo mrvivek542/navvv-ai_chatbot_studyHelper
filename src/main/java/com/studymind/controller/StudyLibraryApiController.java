@@ -6,11 +6,15 @@ import com.studymind.security.UserSessionResolver;
 import com.studymind.service.StudyLibraryService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,6 +26,8 @@ import java.util.Optional;
 @RestController
 @RequestMapping("/api/library")
 public class StudyLibraryApiController {
+
+    private static final Logger logger = LoggerFactory.getLogger(StudyLibraryApiController.class);
 
     private final StudyLibraryService studyLibraryService;
     private final UserSessionResolver sessionResolver;
@@ -61,9 +67,10 @@ public class StudyLibraryApiController {
             }
             return ResponseEntity.ok(Map.of("success", true, "document", activated.get()));
         } catch (Exception ex) {
+            logger.error("Could not activate document id={}: {}", id, ex.getMessage());
             return ResponseEntity.internalServerError().body(Map.of(
                     "success", false,
-                    "error", "Could not load document from storage: " + ex.getMessage()
+                    "error", "Could not load document from storage."
             ));
         }
     }
@@ -87,8 +94,11 @@ public class StudyLibraryApiController {
                 mediaType = MediaType.parseMediaType(meta.contentType());
             } catch (Exception ignored) {
             }
+            ContentDisposition disposition = ContentDisposition.attachment()
+                    .filename(meta.fileName(), StandardCharsets.UTF_8)
+                    .build();
             return ResponseEntity.ok()
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + meta.fileName() + "\"")
+                    .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                     .contentType(mediaType)
                     .body(bytesOpt.get());
         } catch (Exception ex) {

@@ -1,7 +1,10 @@
 package com.studymind.ai;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -11,19 +14,23 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
  * GeminiAIService implements AIService using pure Java standard library (java.net.http.HttpClient)
- * with hardened API key handling and model whitelisting.
+ * with hardened API key handling, Jackson JSON serialization/parsing, and model whitelisting.
  */
 @Service
 public class GeminiAIService implements AIService {
 
     private static final Logger logger = LoggerFactory.getLogger(GeminiAIService.class);
+    private static final int MAX_RESPONSE_CHARS = 16000;
 
     private static final Set<String> ALLOWED_MODELS = Set.of(
             "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
             "gemini-1.5-flash",
             "gemini-1.5-pro",
             "gemini-2.0-flash",
@@ -31,6 +38,7 @@ public class GeminiAIService implements AIService {
     );
 
     private final HttpClient httpClient;
+    private final ObjectMapper objectMapper;
 
     @Value("${gemini.api.key:${GEMINI_API_KEY:}}")
     private String apiKey;
@@ -39,6 +47,12 @@ public class GeminiAIService implements AIService {
     private String model;
 
     public GeminiAIService() {
+        this(new ObjectMapper());
+    }
+
+    @Autowired
+    public GeminiAIService(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
                 .build();
@@ -67,11 +81,10 @@ public class GeminiAIService implements AIService {
 
         try {
             // Secure API key transport: Header based (never in URL query params)
-            String url = "https://generativelanguage.googleapis.com/v1beta/models/" 
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/"
                     + chosenModel + ":generateContent";
 
-            String escapedPrompt = escapeJson(prompt);
-            String requestBody = "{\"contents\":[{\"parts\":[{\"text\":\"" + escapedPrompt + "\"}]}]}";
+            String requestBody = buildRequestPayload(prompt);
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(url))
@@ -109,73 +122,39 @@ public class GeminiAIService implements AIService {
         }
     }
 
+    String buildRequestPayload(String prompt) throws Exception {
+        Map<String, Object> payload = Map.of(
+                "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt))))
+        );
+        return objectMapper.writeValueAsString(payload);
+    }
+
     /**
-     * Extracts response text from Gemini's JSON without heavy external dependencies
+     * Extracts response text from Gemini's JSON payload using Jackson ObjectMapper
      * and caps output length to prevent excessive memory usage.
      */
-    private String extractTextFromResponse(String json) {
+    String extractTextFromResponse(String json) {
         try {
-            String marker = "\"text\": \"";
-            int startIndex = json.indexOf(marker);
-            if (startIndex == -1) {
+            JsonNode root = objectMapper.readTree(json);
+            JsonNode parts = root.path("candidates").path(0).path("content").path("parts");
+            if (!parts.isArray() || parts.isEmpty()) {
                 return "I received an answer, but could not parse the response text.";
             }
 
-            startIndex += marker.length();
             StringBuilder sb = new StringBuilder();
-            boolean escaped = false;
-            int maxChars = 16000;
-
-            for (int i = startIndex; i < json.length() && sb.length() < maxChars; i++) {
-                char c = json.charAt(i);
-                if (escaped) {
-                    if (c == 'n') sb.append('\n');
-                    else if (c == 'r') sb.append('\r');
-                    else if (c == 't') sb.append('\t');
-                    else if (c == '"') sb.append('"');
-                    else if (c == '\\') sb.append('\\');
-                    else sb.append(c);
-                    escaped = false;
-                } else {
-                    if (c == '\\') {
-                        escaped = true;
-                    } else if (c == '"') {
-                        break; // End of JSON string
-                    } else {
-                        sb.append(c);
-                    }
+            for (JsonNode part : parts) {
+                if (part.hasNonNull("text") && !part.path("thought").asBoolean(false)) {
+                    sb.append(part.get("text").asText());
                 }
             }
-            return sb.toString().trim();
+            if (sb.isEmpty()) {
+                return "I received an answer, but could not parse the response text.";
+            }
+            String text = sb.toString().trim();
+            return text.length() > MAX_RESPONSE_CHARS ? text.substring(0, MAX_RESPONSE_CHARS) : text;
         } catch (Exception e) {
             logger.warn("Failed to parse Gemini JSON output cleanly: {}", e.getMessage());
             return "Successfully received response, but encountered a formatting issue.";
         }
-    }
-
-    /**
-     * Escapes standard special characters for JSON payloads.
-     */
-    private String escapeJson(String text) {
-        StringBuilder sb = new StringBuilder();
-        for (char c : text.toCharArray()) {
-            switch (c) {
-                case '"':  sb.append("\\\""); break;
-                case '\\': sb.append("\\\\"); break;
-                case '\b': sb.append("\\b"); break;
-                case '\f': sb.append("\\f"); break;
-                case '\n': sb.append("\\n"); break;
-                case '\r': sb.append("\\r"); break;
-                case '\t': sb.append("\\t"); break;
-                default:
-                    if (c < ' ') {
-                        String hex = String.format("%04x", (int) c);
-                        sb.append("\\u").append(hex);
-                    } else {
-                        sb.append(c);
-                    }
-            }
-        }
-        return sb.toString();
     }
 }

@@ -365,6 +365,16 @@ class RepositoryAndApiIntegrationTests {
         assertEquals(studentB.getId(), userRepository.findByEmail("repo_bob@university.edu").orElseThrow().getId());
     }
 
+    @Test
+    @DisplayName("Anonymous GET /api/auth/me does not allocate HTTP sessions")
+    void anonymousAuthMeDoesNotAllocateSession() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/auth/me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authenticated", is(false)))
+                .andReturn();
+        assertNull(result.getRequest().getSession(false));
+    }
+
     private byte[] createSamplePdf(String text) throws Exception {
         try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PDPage page = new PDPage();

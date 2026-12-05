@@ -5,6 +5,8 @@ import com.studymind.model.ExtractedDocument;
 import com.studymind.security.UserSessionResolver;
 import com.studymind.service.DocumentIngestionService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -15,6 +17,8 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 @RequestMapping("/api/documents")
 public class DocumentApiController {
+
+    private static final Logger logger = LoggerFactory.getLogger(DocumentApiController.class);
 
     private final DocumentIngestionService ingestionService;
     private final UserSessionResolver sessionResolver;
@@ -40,8 +44,9 @@ public class DocumentApiController {
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(DocumentUploadResponse.failure(ex.getMessage()));
         } catch (Exception ex) {
+            logger.error("Unexpected error parsing uploaded document: {}", ex.getMessage());
             return ResponseEntity.internalServerError().body(DocumentUploadResponse.failure(
-                    "An error occurred while parsing the document: " + ex.getMessage()));
+                    "An error occurred while parsing the document. Please verify the file is valid and retry."));
         }
     }
 

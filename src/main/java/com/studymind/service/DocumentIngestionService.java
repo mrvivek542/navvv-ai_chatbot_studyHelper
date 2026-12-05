@@ -30,9 +30,23 @@ public class DocumentIngestionService {
     private final FileStorageService fileStorageService;
     private final StudyDocumentRepository studyDocumentRepository;
 
-    // Per-owner in-memory cache of the currently active extracted document & its DB ID
-    private final Map<String, ActiveDocumentEntry> activeDocuments = new ConcurrentHashMap<>();
-    private final Set<String> explicitlyClearedOwners = ConcurrentHashMap.newKeySet();
+    // Per-owner bounded LRU cache of the currently active extracted document & its DB ID
+    private final Map<String, ActiveDocumentEntry> activeDocuments = Collections.synchronizedMap(
+            new LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, ActiveDocumentEntry> eldest) {
+                    return size() > MAX_CACHED_USERS;
+                }
+            }
+    );
+    private final Set<String> explicitlyClearedOwners = Collections.newSetFromMap(
+            Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > MAX_CACHED_USERS;
+                }
+            })
+    );
 
     public DocumentIngestionService(FileStorageService fileStorageService,
                                     StudyDocumentRepository studyDocumentRepository) {
@@ -191,9 +205,6 @@ public class DocumentIngestionService {
     }
 
     private void putCache(String ownerId, ActiveDocumentEntry entry) {
-        if (activeDocuments.size() >= MAX_CACHED_USERS) {
-            activeDocuments.clear();
-        }
         activeDocuments.put(ownerId, entry);
     }
 

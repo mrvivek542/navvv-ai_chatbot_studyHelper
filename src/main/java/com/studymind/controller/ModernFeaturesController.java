@@ -7,6 +7,8 @@ import com.studymind.service.DocumentExportService;
 import com.studymind.service.StudyLibraryService;
 import com.studymind.service.YouTubeSummaryService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +25,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/modern")
 public class ModernFeaturesController {
+
+    private static final Logger logger = LoggerFactory.getLogger(ModernFeaturesController.class);
 
     private final YouTubeSummaryService youTubeSummaryService;
     private final DocumentExportService exportService;
@@ -66,7 +70,8 @@ public class ModernFeaturesController {
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "error", ex.getMessage()));
         } catch (Exception ex) {
-            return ResponseEntity.internalServerError().body(Map.of("success", false, "error", "Failed to summarize video: " + ex.getMessage()));
+            logger.error("Failed to summarize YouTube video: {}", ex.getMessage());
+            return ResponseEntity.internalServerError().body(Map.of("success", false, "error", "Failed to summarize video. Please try again."));
         }
     }
 

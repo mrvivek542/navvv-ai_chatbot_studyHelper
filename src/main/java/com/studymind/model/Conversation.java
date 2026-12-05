@@ -92,6 +92,7 @@ public class Conversation {
 
     public void setTitle(String title) {
         this.title = title != null ? title.trim() : "Study Session";
+        this.updatedAt = LocalDateTime.now();
     }
 
     public LocalDateTime getCreatedAt() {
