@@ -202,10 +202,12 @@ public class DocumentIngestionService {
             return extractPdfText(fileBytes, originalFilename);
         } else if (lowerName.endsWith(".txt")) {
             return extractTxtText(fileBytes, originalFilename);
-        } else if (lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls")) {
-            return extractExcelText(fileBytes, originalFilename);
+        } else if (lowerName.endsWith(".xlsx")) {
+            return extractExcelText(fileBytes, originalFilename, "xlsx");
+        } else if (lowerName.endsWith(".xls")) {
+            return extractExcelText(fileBytes, originalFilename, "xls");
         }
-        throw new IllegalArgumentException("Unsupported file type. Only PDF, TXT, and Excel (XLSX) study files are supported.");
+        throw new IllegalArgumentException("Unsupported file type. Only PDF, TXT, and Excel (XLSX, XLS) study files are supported.");
     }
 
     private String resolveContentType(String fileType, String providedContentType) {
@@ -214,6 +216,7 @@ public class DocumentIngestionService {
         }
         if ("pdf".equals(fileType)) return "application/pdf";
         if ("xlsx".equals(fileType)) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        if ("xls".equals(fileType)) return "application/vnd.ms-excel";
         return "text/plain";
     }
 
@@ -234,6 +237,14 @@ public class DocumentIngestionService {
         } else if (lowerName.endsWith(".xlsx")) {
             if (bytes[0] != 0x50 || bytes[1] != 0x4B) {
                 throw new IllegalArgumentException("File content does not match a valid Excel (XLSX) archive format.");
+            }
+        } else if (lowerName.endsWith(".xls")) {
+            if (bytes.length < 8
+                    || bytes[0] != (byte) 0xD0 || bytes[1] != (byte) 0xCF
+                    || bytes[2] != (byte) 0x11 || bytes[3] != (byte) 0xE0
+                    || bytes[4] != (byte) 0xA1 || bytes[5] != (byte) 0xB1
+                    || bytes[6] != (byte) 0x1A || bytes[7] != (byte) 0xE1) {
+                throw new IllegalArgumentException("File content does not match a valid Excel (XLS) workbook format.");
             }
         }
     }
@@ -268,8 +279,8 @@ public class DocumentIngestionService {
         return doc;
     }
 
-    private ExtractedDocument extractExcelText(byte[] bytes, String filename) throws Exception {
-        ExtractedDocument doc = new ExtractedDocument(filename, "xlsx", bytes.length);
+    private ExtractedDocument extractExcelText(byte[] bytes, String filename, String fileType) throws Exception {
+        ExtractedDocument doc = new ExtractedDocument(filename, fileType, bytes.length);
         try (java.io.ByteArrayInputStream bais = new java.io.ByteArrayInputStream(bytes);
              org.apache.poi.ss.usermodel.Workbook workbook = org.apache.poi.ss.usermodel.WorkbookFactory.create(bais)) {
             int numberOfSheets = workbook.getNumberOfSheets();

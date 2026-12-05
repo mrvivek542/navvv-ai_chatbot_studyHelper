@@ -99,7 +99,8 @@ public class FileStorageService {
 
     private String normalizeExtension(String fileType) {
         if ("pdf".equalsIgnoreCase(fileType)) return "pdf";
-        if ("xlsx".equalsIgnoreCase(fileType) || "xls".equalsIgnoreCase(fileType)) return "xlsx";
+        if ("xlsx".equalsIgnoreCase(fileType)) return "xlsx";
+        if ("xls".equalsIgnoreCase(fileType)) return "xls";
         return "txt";
     }
 
