@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.security.Principal;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -18,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * RateLimitingFilter protects API endpoints against Denial of Service (DoS),
  * brute-force attempts, and Gemini AI quota exhaustion.
  *
- * Implements sliding-window token counters per client session and IP address.
+ * Implements sliding-window token counters per authenticated user + IP (or IP alone for anonymous traffic).
  */
 @Component
 @Order(1)
@@ -26,11 +27,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     private static final int MAX_GENERAL_REQUESTS_PER_MINUTE = 120;
     private static final int MAX_AI_REQUESTS_PER_MINUTE = 30;
+    private static final int MAX_BUCKETS = 10_000;
 
-    private final UserSessionResolver sessionResolver;
-
-    public RateLimitingFilter(UserSessionResolver sessionResolver) {
-        this.sessionResolver = sessionResolver;
+    public RateLimitingFilter() {
     }
 
     private static class ClientBucket {
@@ -68,6 +67,14 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
         periodicCleanup(now);
 
+        if (clientBuckets.size() >= MAX_BUCKETS && !clientBuckets.containsKey(clientKey)) {
+            clientBuckets.entrySet().removeIf(entry -> now - entry.getValue().windowStart > 60_000);
+            if (clientBuckets.size() >= MAX_BUCKETS) {
+                sendRateLimitResponse(response, "Server is experiencing high traffic. Please retry shortly.");
+                return;
+            }
+        }
+
         ClientBucket bucket = clientBuckets.computeIfAbsent(clientKey, k -> new ClientBucket());
         bucket.resetIfExpired(now);
 
@@ -101,13 +108,16 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Binds rate-limiting to both physical remote address and user session identifier
-     * to prevent rate-limit bypass via spoofed X-Forwarded-For headers.
+     * Binds rate-limiting to physical remote address and authenticated principal (never allocating
+     * anonymous HTTP sessions on unauthenticated requests so attackers cannot bypass limits).
      */
     private String extractClientKey(HttpServletRequest request) {
-        String remoteAddr = request.getRemoteAddr();
-        String ownerId = sessionResolver.resolveOwnerId(request);
-        return remoteAddr + "_" + ownerId;
+        String remoteAddr = request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
+        Principal principal = request.getUserPrincipal();
+        if (principal != null && principal.getName() != null && !principal.getName().isBlank()) {
+            return remoteAddr + "_user:" + principal.getName().trim();
+        }
+        return remoteAddr + "_anon";
     }
 
     private void sendRateLimitResponse(HttpServletResponse response, String message) throws IOException {

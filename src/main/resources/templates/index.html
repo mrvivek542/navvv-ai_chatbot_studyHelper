@@ -804,7 +804,12 @@
                     return;
                 }
 
-                const data = await res.json();
+                const data = await parseJsonSafely(res);
+                if (!data) {
+                    appendMessage('ai', `❌ Upload failed (HTTP ${res.status}).`);
+                    showToast(`Upload failed (HTTP ${res.status})`, 'error');
+                    return;
+                }
 
                 if (data.success) {
                     appendMessage('ai', `✅ "${data.fileName}" loaded successfully! (${data.totalPages} pages, ${data.totalWords} words). You can now ask questions based on this file.`);
@@ -812,8 +817,8 @@
                     checkCurrentDoc();
                     loadLibraryTab('documents');
                 } else {
-                    appendMessage('ai', `❌ Upload failed: ${data.message}`);
-                    showToast(data.message || 'Upload failed', 'error');
+                    appendMessage('ai', `❌ Upload failed: ${data.message || data.error || 'Invalid file.'}`);
+                    showToast(data.message || data.error || 'Upload failed', 'error');
                 }
             } catch (err) {
                 appendMessage('ai', '❌ Network error during file upload.');
@@ -872,16 +877,16 @@
                     return;
                 }
 
-                const data = await res.json();
+                const data = await parseJsonSafely(res);
                 removeTypingBubble();
 
-                if (data.success && data.data) {
+                if (data && data.success && data.data) {
                     appendMessage('ai', data.data);
                     const tabMap = { summary: 'notes', mcqs: 'quizzes', flashcards: 'flashcards' };
                     loadLibraryTab(tabMap[type] || currentLibraryTab);
                     showToast(`Saved to your ${tabMap[type] || 'study'} library!`, 'success');
                 } else {
-                    appendMessage('ai', `⚠️ ${data.error || 'Failed to generate study aid. Make sure a study document is uploaded.'}`);
+                    appendMessage('ai', `⚠️ ${(data && data.error) || 'Failed to generate study aid. Make sure a study document is uploaded.'}`);
                 }
             } catch (err) {
                 removeTypingBubble();
@@ -1013,15 +1018,15 @@
                     return;
                 }
 
-                const data = await res.json();
+                const data = await parseJsonSafely(res);
                 removeTypingBubble();
 
-                if (data.success && data.data) {
+                if (data && data.success && data.data) {
                     appendMessage('ai', data.data);
                     loadLibraryTab('notes');
                     showToast('YouTube lecture notes saved to Library!', 'success');
                 } else {
-                    const errMessage = data.error || 'Could not process the YouTube link.';
+                    const errMessage = (data && data.error) || 'Could not process the YouTube link.';
                     appendMessage('ai', `⚠️ ${errMessage}`);
                     showToast(errMessage, 'error');
                 }
@@ -1071,6 +1076,12 @@
                     })
                 });
 
+                if (res.status === 401 || res.status === 403) {
+                    appendMessage('ai', '🔒 Please sign in to export study notes as PDF.');
+                    showToast('Please sign in to export PDF', 'error');
+                    return;
+                }
+
                 if (res.ok) {
                     const blob = await res.blob();
                     const downloadUrl = window.URL.createObjectURL(blob);
@@ -1110,6 +1121,12 @@
                         content: content
                     })
                 });
+
+                if (res.status === 401 || res.status === 403) {
+                    appendMessage('ai', '🔒 Please sign in to export study notes as Excel.');
+                    showToast('Please sign in to export Excel', 'error');
+                    return;
+                }
 
                 if (res.ok) {
                     const blob = await res.blob();
@@ -1154,12 +1171,22 @@
 
                 // Handle error object response (e.g. { success: false, error: "..." })
                 if (data && data.success === false) {
-                    historyList.innerHTML = `
-                        <div class="empty-sessions">
-                            <span class="empty-icon">⚠️</span>
-                            <p class="empty-text">${data.error || 'Could not load sessions.'}</p>
-                            <button class="retry-btn" onclick="loadConversations()">Retry</button>
-                        </div>`;
+                    const emptyBox = document.createElement('div');
+                    emptyBox.className = 'empty-sessions';
+                    const iconEl = document.createElement('span');
+                    iconEl.className = 'empty-icon';
+                    iconEl.innerText = '⚠️';
+                    const msgEl = document.createElement('p');
+                    msgEl.className = 'empty-text';
+                    msgEl.innerText = data.error || 'Could not load sessions.';
+                    const retryBtn = document.createElement('button');
+                    retryBtn.className = 'retry-btn';
+                    retryBtn.innerText = 'Retry';
+                    retryBtn.onclick = () => loadConversations();
+                    emptyBox.appendChild(iconEl);
+                    emptyBox.appendChild(msgEl);
+                    emptyBox.appendChild(retryBtn);
+                    historyList.appendChild(emptyBox);
                     return;
                 }
 
@@ -1240,6 +1267,11 @@
                     body: JSON.stringify({ title: newTitle.trim() })
                 });
 
+                if (res.status === 401 || res.status === 403) {
+                    showToast('Please sign in to manage sessions', 'error');
+                    return;
+                }
+
                 if (res.ok) {
                     showToast('Session renamed', 'success');
                     loadConversations();
@@ -1259,7 +1291,7 @@
             try {
                 const res = await fetch(`/api/chat/conversations/${id}/messages`);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
+                const data = await parseJsonSafely(res);
                 const messages = Array.isArray(data) ? data : [];
                 if (messages.length === 0) {
                     appendMessage('ai', 'This session is ready. Ask your question!');
@@ -1294,6 +1326,11 @@
                     method: 'DELETE',
                     headers: headers
                 });
+                if (res.status === 401 || res.status === 403) {
+                    showToast('Please sign in to manage sessions', 'error');
+                    return;
+                }
+
                 if (res.ok) {
                     if (currentConversationId === id) {
                         startNewChat();
@@ -1320,6 +1357,11 @@
                     method: 'DELETE',
                     headers: headers
                 });
+                if (res.status === 401 || res.status === 403) {
+                    showToast('Please sign in to manage sessions', 'error');
+                    return;
+                }
+
                 if (res.ok) {
                     startNewChat();
                     showToast('All study sessions deleted', 'info');
@@ -1407,17 +1449,17 @@
                     return;
                 }
 
-                const data = await response.json();
+                const data = await parseJsonSafely(response);
                 removeTypingBubble();
 
-                if (data.success && data.reply) {
+                if (data && data.success && data.reply) {
                     appendMessage('ai', data.reply);
                     if (data.conversationId && data.conversationId !== currentConversationId) {
                         currentConversationId = data.conversationId;
                         loadConversations();
                     }
                 } else {
-                    appendMessage('ai', data.error || 'Something went wrong while getting the answer.');
+                    appendMessage('ai', (data && data.error) || 'Something went wrong while getting the answer.');
                 }
             } catch (err) {
                 removeTypingBubble();
@@ -1429,14 +1471,21 @@
             }
         }
 
-        /* Toast Notification System */
+        /* Toast Notification System (XSS-safe text nodes) */
         function showToast(message, type = 'info') {
             const container = document.getElementById('toastContainer');
             if (!container) return;
             const toast = document.createElement('div');
             toast.className = `toast-item toast-${type}`;
             const iconMap = { 'success': '✓', 'error': '✕', 'info': '✦' };
-            toast.innerHTML = `<span class="toast-icon">${iconMap[type] || '✦'}</span><span class="toast-msg">${message}</span>`;
+            const iconEl = document.createElement('span');
+            iconEl.className = 'toast-icon';
+            iconEl.innerText = iconMap[type] || '✦';
+            const msgEl = document.createElement('span');
+            msgEl.className = 'toast-msg';
+            msgEl.innerText = String(message ?? '');
+            toast.appendChild(iconEl);
+            toast.appendChild(msgEl);
             container.appendChild(toast);
             requestAnimationFrame(() => {
                 toast.classList.add('toast-show');
@@ -1686,9 +1735,9 @@
                 if (csrf) headers['X-XSRF-TOKEN'] = csrf;
                 const res = await fetch(`/api/library/documents/${id}/activate`, { method: 'POST', headers });
                 if (!res.ok) throw new Error('Activation failed');
-                const data = await res.json();
+                const data = await parseJsonSafely(res);
                 checkCurrentDoc();
-                showToast(`"${data.document?.fileName || 'Document'}" activated for RAG chat`, 'success');
+                showToast(`"${(data && data.document && data.document.fileName) || 'Document'}" activated for RAG chat`, 'success');
                 if (window.innerWidth <= 992) toggleSidebarDrawer();
             } catch (err) {
                 showToast('Could not activate document', 'error');
@@ -1939,9 +1988,9 @@
                     headers,
                     body: JSON.stringify({ title, content })
                 });
-                const data = await res.json();
-                if (!res.ok || !data.success) {
-                    if (errEl) { errEl.innerText = data.error || 'Could not save note.'; errEl.style.display = 'block'; }
+                const data = await parseJsonSafely(res);
+                if (!res.ok || !data || !data.success) {
+                    if (errEl) { errEl.innerText = (data && data.error) || 'Could not save note.'; errEl.style.display = 'block'; }
                     return;
                 }
                 closeNewNoteModal();

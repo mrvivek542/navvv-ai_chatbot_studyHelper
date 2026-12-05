@@ -1026,9 +1026,9 @@ body {
     position: relative;
     z-index: 1;
     max-width: 1360px;
-    margin: 20px auto 60px auto;
-    padding: 24px 24px;
-    scroll-margin-top: 84px;
+    margin: 12px auto 60px auto;
+    padding: 16px 24px 24px 24px;
+    scroll-margin-top: 76px;
 }
 
 .section-badge-center {
@@ -1036,7 +1036,7 @@ body {
     align-items: center;
     gap: 8px;
     width: fit-content;
-    margin: 0 auto 12px auto;
+    margin: 0 auto 8px auto;
     padding: 5px 14px;
     border-radius: 999px;
     background: rgba(168, 85, 247, 0.1);
@@ -1049,18 +1049,18 @@ body {
 
 .section-title-center {
     text-align: center;
-    font-size: 2.4rem;
+    font-size: 2.2rem;
     font-weight: 700;
     color: var(--text-primary);
-    margin-bottom: 10px;
+    margin-bottom: 6px;
 }
 
 .section-subtitle-center {
     text-align: center;
-    font-size: 1.05rem;
+    font-size: 1.02rem;
     color: var(--text-secondary);
     max-width: 620px;
-    margin: 0 auto 24px auto;
+    margin: 0 auto 16px auto;
 }
 
 /* Ambient Floating Nebula Spheres */
@@ -1115,15 +1115,14 @@ body::before {
     z-index: 1;
     width: 100%;
     max-width: 1300px;
-    height: min(82vh, 720px);
+    height: min(70vh, 700px);
+    min-height: 480px;
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     border-radius: 26px;
     display: flex;
     box-shadow: var(--app-shadow);
     overflow: hidden;
-    backdrop-filter: blur(32px);
-    -webkit-backdrop-filter: blur(32px);
     animation: appEntrance 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -1373,10 +1372,14 @@ body::before {
    MAIN WORKSPACE & HEADER
    ========================================================================== */
 .main-stage {
+    position: relative;
+    z-index: 2;
     flex: 1;
     display: flex;
     flex-direction: column;
     background: transparent;
+    backdrop-filter: blur(32px);
+    -webkit-backdrop-filter: blur(32px);
 }
 
 .app-header {
@@ -2014,8 +2017,16 @@ body::before {
         display: flex;
     }
 
+    .live-app-section {
+        z-index: auto;
+    }
+
     .app-wrapper {
         position: relative;
+        z-index: auto;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        animation: none;
         height: auto;
         min-height: 75vh;
     }
