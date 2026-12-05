@@ -1,7 +1,9 @@
 package com.studymind.security;
 
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -98,6 +100,18 @@ public class SecurityConfig {
                 .requestMatchers("/api/**").authenticated()
                 // Any other route requires authentication
                 .anyRequest().authenticated()
+            )
+
+            // 4b. Return 401 JSON for unauthenticated /api/** calls instead of redirecting to HTML /login
+            .exceptionHandling(ex -> ex
+                .defaultAuthenticationEntryPointFor(
+                    (request, response, authException) -> {
+                        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                        response.getWriter().write("{\"success\":false,\"error\":\"Authentication required.\"}");
+                    },
+                    request -> request.getRequestURI() != null && request.getRequestURI().startsWith("/api/")
+                )
             )
 
             // 5. Form Login & Logout

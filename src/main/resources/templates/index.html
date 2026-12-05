@@ -636,20 +636,57 @@
             return match ? decodeURIComponent(match[3]) : '';
         }
 
-        // Load conversation list, document state, saved library, theme, and auth on page load
-        document.addEventListener('DOMContentLoaded', () => {
+        async function parseJsonSafely(res) {
+            const ct = res.headers.get('content-type') || '';
+            if (!ct.toLowerCase().includes('application/json')) {
+                return null;
+            }
+            try {
+                return await res.json();
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function renderSignedOutWorkspaceState() {
+            const badge = document.getElementById('activeDocBadge');
+            if (badge) badge.style.display = 'none';
+
+            if (historyList) {
+                historyList.innerHTML = `
+                    <div class="empty-sessions">
+                        <span class="empty-icon">🔒</span>
+                        <p class="empty-text">Sign in to view and save your study sessions.</p>
+                    </div>`;
+            }
+
+            const listEl = document.getElementById('libraryList');
+            const countEl = document.getElementById('libraryCountLabel');
+            if (countEl) countEl.innerText = 'Sign in required';
+            if (listEl) {
+                listEl.innerHTML = '<div class="empty-sessions"><span class="empty-icon">🔒</span><p class="empty-text">Sign in to view your saved library.</p></div>';
+            }
+        }
+
+        // Load auth first; only query protected study endpoints when authenticated
+        document.addEventListener('DOMContentLoaded', async () => {
             initTheme();
-            checkAuthStatus();
-            loadConversations();
-            checkCurrentDoc();
-            loadLibraryTab(currentLibraryTab);
+            const isAuthenticated = await checkAuthStatus();
+            if (isAuthenticated) {
+                loadConversations();
+                checkCurrentDoc();
+                loadLibraryTab(currentLibraryTab);
+            } else {
+                renderSignedOutWorkspaceState();
+            }
         });
 
         async function checkAuthStatus() {
             try {
                 const res = await fetch('/api/auth/me');
-                if (!res.ok) return;
-                const data = await res.json();
+                if (!res.ok) return false;
+                const data = await parseJsonSafely(res);
+                if (!data) return false;
                 const signInBtn = document.getElementById('navSignInBtn');
                 const registerBtn = document.getElementById('navRegisterBtn');
                 const studentPill = document.getElementById('navStudentPill');
@@ -668,14 +705,17 @@
                         if (studentName) studentName.innerText = displayName;
                     }
                     if (logoutForm) logoutForm.style.display = 'inline-flex';
+                    return true;
                 } else {
                     if (signInBtn) signInBtn.style.display = 'inline-flex';
                     if (registerBtn) registerBtn.style.display = 'inline-flex';
                     if (studentPill) studentPill.style.display = 'none';
                     if (logoutForm) logoutForm.style.display = 'none';
+                    return false;
                 }
             } catch (err) {
                 console.warn('Could not verify auth status', err);
+                return false;
             }
         }
 
@@ -707,14 +747,19 @@
         async function checkCurrentDoc() {
             try {
                 const res = await fetch('/api/documents/current');
-                const data = await res.json();
+                if (res.status === 401 || res.status === 403 || !res.ok) {
+                    const badge = document.getElementById('activeDocBadge');
+                    if (badge) badge.style.display = 'none';
+                    return;
+                }
+                const data = await parseJsonSafely(res);
                 const badge = document.getElementById('activeDocBadge');
                 const info = document.getElementById('activeDocInfo');
 
-                if (data.active) {
+                if (data && data.active) {
                     badge.style.display = 'flex';
                     info.innerText = `📄 ${data.fileName} (${data.totalPages} pgs, ${data.totalWords} words)`;
-                } else {
+                } else if (badge) {
                     badge.style.display = 'none';
                 }
             } catch (err) {
@@ -1086,10 +1131,21 @@
         async function loadConversations() {
             try {
                 const res = await fetch('/api/chat/conversations');
+                if (res.status === 401 || res.status === 403) {
+                    historyList.innerHTML = `
+                        <div class="empty-sessions">
+                            <span class="empty-icon">🔒</span>
+                            <p class="empty-text">Sign in to view and save your study sessions.</p>
+                        </div>`;
+                    return;
+                }
                 if (!res.ok) {
                     throw new Error(`Server returned HTTP ${res.status}`);
                 }
-                const data = await res.json();
+                const data = await parseJsonSafely(res);
+                if (!data) {
+                    throw new Error('Unexpected non-JSON response from server');
+                }
                 historyList.innerHTML = '';
 
                 // Handle error object response (e.g. { success: false, error: "..." })
@@ -1522,7 +1578,7 @@
                     return;
                 }
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const items = await res.json();
+                const items = await parseJsonSafely(res);
                 const list = Array.isArray(items) ? items : [];
                 if (countEl) countEl.innerText = `${list.length} saved`;
                 renderLibraryItems(category, list, listEl);
