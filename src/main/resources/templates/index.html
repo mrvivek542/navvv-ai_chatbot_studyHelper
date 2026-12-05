@@ -309,6 +309,10 @@
 
         <!-- Sidebar: Study Sessions & Saved Library -->
         <aside class="sidebar" id="appSidebar">
+            <div class="sidebar-drawer-topbar">
+                <span class="sidebar-drawer-title">Study Workspace</span>
+                <button type="button" class="sidebar-close-btn" id="mobileSidebarClose" onclick="toggleSidebarDrawer(false)" aria-label="Close Study Sessions Drawer" title="Close">✕</button>
+            </div>
             <!-- Primary Sidebar Mode Tabs -->
             <div class="sidebar-mode-tabs" role="tablist" aria-label="Workspace Sidebar Sections">
                 <button type="button" class="sidebar-tab-btn active" id="tabSessionsBtn" role="tab" aria-selected="true" onclick="switchSidebarTab('sessions')">
@@ -1444,12 +1448,24 @@
         }
 
         /* Mobile Sidebar Drawer Toggle */
-        function toggleSidebarDrawer() {
+        function toggleSidebarDrawer(forceOpen) {
             const sidebar = document.getElementById('appSidebar');
             const backdrop = document.getElementById('sidebarBackdrop');
-            if (sidebar) sidebar.classList.toggle('active');
-            if (backdrop) backdrop.classList.toggle('active');
+            if (!sidebar || !backdrop) return;
+            const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !sidebar.classList.contains('active');
+            sidebar.classList.toggle('active', shouldOpen);
+            backdrop.classList.toggle('active', shouldOpen);
         }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                toggleSidebarDrawer(false);
+                closeYouTubeModal();
+                closePrivacyModal();
+                closeLibraryModal();
+                closeNewNoteModal();
+            }
+        });
 
         /* 3D Card Hover Tilt */
         function initTiltEffects() {
@@ -1683,7 +1699,8 @@
             try {
                 const res = await fetch(`/api/library/${category}/${id}`);
                 if (!res.ok) throw new Error('Not found');
-                const item = await res.json();
+                const item = await parseJsonSafely(res);
+                if (!item) throw new Error('Invalid response');
                 showLibraryDetailModal(category, item);
             } catch (err) {
                 showToast('Could not open saved item', 'error');
