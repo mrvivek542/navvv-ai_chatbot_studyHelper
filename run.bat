@@ -1,8 +1,34 @@
 @echo off
-setlocal
+setlocal EnableDelayedExpansion
 echo ========================================================
 echo         StudyMind AI - Starting Application
 echo ========================================================
+
+REM Load environment variables from .env if present
+if exist ".env" (
+    echo [INFO] Loading environment variables from .env...
+    for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
+        if not "%%A"=="" (
+            set "%%A=%%B"
+        )
+    )
+) else (
+    echo [WARN] No .env file found. Copy .env.example to .env and configure DB/API settings.
+)
+
+REM Auto-detect JDK 21 if JAVA_HOME is not already set
+if "%JAVA_HOME%"=="" (
+    for /d %%D in ("%USERPROFILE%\.jdks\jdk-21*" "C:\Program Files\Eclipse Adoptium\jdk-21*") do (
+        if exist "%%D\bin\java.exe" set "JAVA_HOME=%%D"
+    )
+)
+if not "%JAVA_HOME%"=="" (
+    set "PATH=%JAVA_HOME%\bin;%PATH%"
+    echo [INFO] Using JAVA_HOME=%JAVA_HOME%
+)
+
+echo [INFO] Ensure PostgreSQL is running (e.g. docker compose up -d postgres or local PostgreSQL 16).
+echo.
 
 REM Check if mvn is available in system PATH
 where mvn >nul 2>nul

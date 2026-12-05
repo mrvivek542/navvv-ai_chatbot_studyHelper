@@ -1,194 +1,191 @@
-# StudyMind AI — Java-Powered Academic Study Assistant 🧠
+# StudyMind AI — Java-Powered Academic Study Assistant
 
 [![Java 21](https://img.shields.io/badge/Java-21%20LTS-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.3.4-6DB33F?style=for-the-badge&logo=spring&logoColor=white)](https://spring.io/)
-[![Google Gemini](https://img.shields.io/badge/Google_Gemini-3.5%20Flash-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://aistudio.google.com/)
-[![Database](https://img.shields.io/badge/Database-Embedded%20H2-blue?style=for-the-badge)](http://localhost:8080/h2-console)
+[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL%2016-336791?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Flyway](https://img.shields.io/badge/Migrations-Flyway-CC0200?style=for-the-badge)](https://flywaydb.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
-An interactive, full-stack AI study assistant and revision platform built in **Java 21**, **Spring Boot**, and **Apache PDFBox**. Designed for students to converse with academic course materials, retain multi-turn context, generate revision notes, and perform **Retrieval-Augmented Generation (RAG)** grounded with exact page-level citations.
+An interactive, full-stack AI study assistant and revision platform built in **Java 21**, **Spring Boot 3.3.4**, **PostgreSQL 16**, **Flyway**, **Apache PDFBox 3.0.3**, and **Apache POI 5.3.0**. Designed for students to upload course materials, converse with multi-turn RAG context, persist summaries/quizzes/flashcards, and manage their personal study library across desktop (`1366px`), tablet (`768px`), and mobile (`360px`) viewports.
 
 ---
 
-## 🌟 Key Features
+## Implemented vs Planned Features
 
-1. **🤖 AI Academic Tutor (Multi-Turn Chat):**
-   - Natural academic mentor dialogue with encouraging tone.
-   - Preserves conversation history across sessions in a local persistent H2 database.
-   - Multi-turn context preservation (follow-up doubts retain prior conversational memory).
+### Phase 1 — Implemented
+- **PostgreSQL 16 + Flyway Migrations + Docker Compose**: Versioned schema (`V1__init_postgres_schema.sql`, `V2__allow_xls_file_type.sql`) with `spring.jpa.hibernate.ddl-auto=validate`, HikariCP pooling, and `docker-compose.yml`.
+- **AI Academic Tutor & Persistent History**: Multi-turn conversations (`conversations`, `chat_messages`) linked to optional active study documents.
+- **Document Upload & External File Storage**: PDF, TXT, and Excel (`.xlsx` / `.xls`) uploads up to 5 MB with magic-byte validation (`%PDF`, `PK` ZIP for `.xlsx`, OLE2 `D0 CF 11 E0` for `.xls`); raw binaries are stored outside PostgreSQL on disk (`APP_STORAGE_DIR`) while metadata, SHA-256 checksums, and `storage_key` live in `study_documents`.
+- **Context-Grounded RAG**: Pure-Java sliding-window chunking (`TextChunkingService`) + TF-IDF keyword similarity (`KeywordSimilaritySearchService`) with page-level citations (`[Source: <filename>, Page <pageNumber>]`).
+- **Persisted Active Recall Tools & YouTube Notes**:
+  - **Smart Summaries** and **YouTube Lecture Notes** saved to `study_notes`.
+  - **5 MCQs with Explanations** parsed into normalized `quizzes` + `quiz_questions` tables.
+  - **5 Active-Recall Flashcards** parsed into `flashcards`.
+- **Responsive Saved Library UI**: Sidebar tabs + mobile drawer + viewer modals tested at `360px`, `768px`, and `1366px` to **list, open/activate/interactive-review, download, and delete** saved documents, notes, quizzes, and flashcards.
+- **Note Export**: Export study notes to downloadable **PDF** and **Excel (.xlsx)** with formula-injection sanitization.
+- **Student Authentication & Account Isolation**: Registration, login, BCrypt (12 rounds) password hashing, Cookie CSRF (`X-XSRF-TOKEN`), `401` JSON entry point on `/api/**`, rate limiting (`120` general / `30` AI req/min), and strict per-student ownership checks.
 
-2. **📄 Document Extraction & Processing:**
-   - Supports **PDF** and **TXT** lecture notes and textbooks up to **5 MB**.
-   - Page-by-page text extraction powered by **Apache PDFBox 3.x**.
-   - Validates file formats and file sizes with clear error handling.
-
-3. **🔍 Context-Grounded RAG (Retrieval-Augmented Generation):**
-   - Pure Java **Sliding-Window Chunking** (~500 words with 50-word overlap).
-   - In-memory **TF-IDF & Keyword Similarity Search** (zero heavy external vector DB required).
-   - Strict source citations: `[Source: <filename>, Page <pageNumber>]`.
-   - **Anti-Hallucination Guardrail:** If an answer cannot be grounded in the student's file, it politely responds:
-     > *"I couldn't find enough information in your uploaded sources."*
-
-4. **⚡ Active Recall Revision Tools:**
-   - **📝 Structured Summary:** Core concepts, key definitions, and exam takeaways.
-   - **🎯 5 MCQs:** Multiple-choice quiz questions with option distractors and explanations.
-   - **🗂️ 5 Flashcards:** Concept / Question and concise answers for rapid self-testing.
-
-5. **📺 YouTube Lecture Summarizer:**
-   - Paste any educational YouTube URL to extract structured lecture notes, main topics, and bulleted takeaways.
-
-6. **💾 Note Export (PDF & Excel):**
-   - Export generated study notes and revision summaries into downloadable **PDF** files.
-   - Export structured topics directly into **Excel (.xlsx)** sheets.
-
-7. **🎨 Modern Dark Theme Interface:**
-   - Responsive slate & indigo dark UI.
-   - Session history sidebar, live typing indicators, and smooth transitions.
+### Phase 2 — Planned (Design Only)
+- **Strict User-Only Ownership Migration**: Enforce `user_id NOT NULL` across all study tables, drop transitional `owner_id` string prefixes, and add `last_login_at` + password reset tokens.
+- **Subjects Organization**: `subjects` table (`id`, `user_id`, `name`, `course_code`, `color_hex`) with nullable `subject_id` foreign keys on documents, conversations, notes, quizzes, and flashcards.
+- **Progress Tracking & Spaced Repetition**: `quiz_attempts`, `quiz_attempt_answers`, and `flashcard_reviews` tables for quiz scoring history, mastery analytics, and spaced-repetition scheduling.
+- **Dense Vector Embeddings**: Optional `pgvector` / semantic embedding retrieval alongside TF-IDF keyword search.
 
 ---
 
-## 🏗️ Architecture & OOP Design
+## Database Design (PostgreSQL 16 + Flyway)
 
-The project strictly follows Clean Architecture and Object-Oriented Design principles:
+### ER Diagram (Phase 1 Implemented + Phase 2 Planned)
 
-```
-com.studymind
-├── ai
-│   ├── AIService.java                   # Interface: Abstraction & DIP
-│   └── GeminiAIService.java             # Implementation: pure java.net.http.HttpClient
-├── controller
-│   ├── HomeController.java              # MVC view routing
-│   ├── ChatApiController.java          # REST: Conversation & messaging
-│   ├── DocumentApiController.java      # REST: File upload & status
-│   ├── ModernFeaturesController.java   # REST: YouTube notes & PDF/Excel export
-│   ├── SearchApiController.java        # REST: Diagnostic chunk search
-│   └── StudyToolsApiController.java    # REST: Summary, MCQs, Flashcards
-├── dto
-│   ├── ChatRequest.java                 # Request payload encapsulation
-│   ├── ChatResponse.java                # Response carrier with factory methods
-│   └── DocumentUploadResponse.java      # Upload metadata carrier
-├── exception
-│   └── GlobalExceptionHandler.java      # AOP: Centralized exception handler
-├── model
-│   ├── Conversation.java                # JPA Entity: One-to-Many association
-│   ├── ChatMessage.java                 # JPA Entity: Many-to-One association
-│   ├── ExtractedDocument.java           # In-memory document model
-│   └── ExtractedPage.java               # Page tracking for citations
-├── rag
-│   ├── TextChunk.java                   # Chunk data carrier
-│   ├── TextChunkingService.java         # Overlapping sliding window segmentation
-│   └── KeywordSimilaritySearchService.java # Pure Java TF-IDF ranking algorithm
-├── repository
-│   ├── ChatMessageRepository.java       # Spring Data JPA Repository
-│   └── ConversationRepository.java      # Spring Data JPA Repository
-└── service
-    ├── ChatService.java                 # Conversational workflow orchestrator
-    ├── DocumentExportService.java       # Dynamic PDF & Excel document generator
-    ├── DocumentIngestionService.java    # Apache PDFBox text extraction
-    ├── PromptService.java               # Centralized prompt templates
-    ├── StudyToolsService.java           # Revision tools (MCQs, Flashcards, Summary)
-    └── YouTubeSummaryService.java       # YouTube lecture notes parser
+```mermaid
+erDiagram
+    USERS ||--o{ CONVERSATIONS : owns
+    USERS ||--o{ STUDY_DOCUMENTS : uploads
+    USERS ||--o{ STUDY_NOTES : saves
+    USERS ||--o{ QUIZZES : creates
+    USERS ||--o{ FLASHCARDS : creates
+
+    STUDY_DOCUMENTS ||--o{ CONVERSATIONS : "active context"
+    STUDY_DOCUMENTS ||--o{ STUDY_NOTES : "source for"
+    STUDY_DOCUMENTS ||--o{ QUIZZES : "source for"
+    STUDY_DOCUMENTS ||--o{ FLASHCARDS : "source for"
+
+    CONVERSATIONS ||--|{ CHAT_MESSAGES : contains
+    QUIZZES ||--|{ QUIZ_QUESTIONS : contains
+
+    USERS ||--o{ SUBJECTS : "Phase 2: organizes"
+    SUBJECTS ||--o{ STUDY_DOCUMENTS : "Phase 2: tags"
+    SUBJECTS ||--o{ STUDY_NOTES : "Phase 2: tags"
+    SUBJECTS ||--o{ QUIZZES : "Phase 2: tags"
+    SUBJECTS ||--o{ FLASHCARDS : "Phase 2: tags"
+    USERS ||--o{ QUIZ_ATTEMPTS : "Phase 2: attempts"
+    QUIZZES ||--o{ QUIZ_ATTEMPTS : "Phase 2: tracked in"
+    QUIZ_ATTEMPTS ||--|{ QUIZ_ATTEMPT_ANSWERS : "Phase 2: answers"
+    USERS ||--o{ FLASHCARD_REVIEWS : "Phase 2: reviews"
+    FLASHCARDS ||--o{ FLASHCARD_REVIEWS : "Phase 2: spaced rep"
 ```
 
-### Applied OOP & Design Principles:
-- **Abstraction & DIP:** `AIService` interface decouples controllers from AI network logic.
-- **Encapsulation:** Entities protect internal state with validated getters and setters.
-- **Composition & Association:** `Conversation` maintains an encapsulated collection of `ChatMessage` objects (`@OneToMany`).
-- **Single Responsibility Principle (SRP):** Dedicated services for ingestion, chunking, retrieval, prompt generation, and export.
-- **Defensive Programming:** Comprehensive validation and `@ControllerAdvice` prevent raw stack traces from reaching clients.
+### Schema Tables (Flyway `V1` + `V2`)
+
+| Table | Primary Key | Key Columns & Constraints | Foreign Keys & Behavior |
+| :--- | :--- | :--- | :--- |
+| `users` | `id` (`BIGINT` identity) | `email` (`UNIQUE`), `username` (`UNIQUE`), `password` (BCrypt), `full_name`, `role`, `enabled`, `created_at` | Root ownership anchor |
+| `study_documents` | `id` (`BIGINT` identity) | `user_id`, `owner_id`, `original_filename`, `content_type`, `file_type` (`CHECK IN ('pdf','txt','xlsx','xls')`), `file_size_bytes` (`1..5242880`), `storage_key` (`UNIQUE`), `sha256_checksum`, `page_count` (`>=1`), `word_count` (`>=0`) | `user_id -> users(id) ON DELETE CASCADE` |
+| `conversations` | `id` (`BIGINT` identity) | `user_id`, `owner_id`, `active_document_id`, `title`, `created_at`, `updated_at` | `user_id -> users(id) CASCADE`; `active_document_id -> study_documents(id) SET NULL` |
+| `chat_messages` | `id` (`BIGINT` identity) | `conversation_id`, `sender` (`CHECK IN ('user','ai')`), `content` (`TEXT`), `created_at` | `conversation_id -> conversations(id) ON DELETE CASCADE` |
+| `study_notes` | `id` (`BIGINT` identity) | `user_id`, `owner_id`, `document_id`, `source_type` (`CHECK IN ('DOCUMENT_SUMMARY','YOUTUBE_SUMMARY','CUSTOM_NOTE')`), `source_reference`, `title`, `content` (`TEXT`) | `user_id -> users(id) CASCADE`; `document_id -> study_documents(id) SET NULL` |
+| `quizzes` | `id` (`BIGINT` identity) | `user_id`, `owner_id`, `document_id`, `title`, `question_count` (`>=0`), `created_at` | `user_id -> users(id) CASCADE`; `document_id -> study_documents(id) SET NULL` |
+| `quiz_questions` | `id` (`BIGINT` identity) | `quiz_id`, `question_order` (`>=1`), `question_text`, `option_a..d`, `correct_option` (`CHECK IN ('A','B','C','D')`), `explanation`, `UNIQUE (quiz_id, question_order)` | `quiz_id -> quizzes(id) ON DELETE CASCADE` |
+| `flashcards` | `id` (`BIGINT` identity) | `user_id`, `owner_id`, `document_id`, `deck_title`, `card_order` (`>=1`), `front_text`, `back_text`, `created_at` | `user_id -> users(id) CASCADE`; `document_id -> study_documents(id) SET NULL` |
+| `flyway_schema_history` | `installed_rank` | Tracks applied SQL migrations (`V1`, `V2`) | Managed by Flyway |
+
+### Normalization Analysis (1NF, 2NF, 3NF & Controlled Redundancies)
+- **First Normal Form (1NF):** Every column holds atomic scalar values; multi-item structures such as quiz questions (`quiz_questions`) and individual flashcards (`flashcards`) are stored as separate normalized rows rather than nested JSON or delimited text blobs.
+- **Second Normal Form (2NF):** Every table uses a single-column surrogate identity primary key (`id`), eliminating composite primary keys and partial key dependencies. On candidate keys such as `(quiz_id, question_order)` in `quiz_questions`, `email`/`username` in `users`, and `storage_key` in `study_documents`, all non-key attributes depend on the full candidate key.
+- **Third Normal Form (3NF):** Document metadata (`original_filename`, `content_type`, `file_type`, `file_size_bytes`, `storage_key`, `sha256_checksum`, `page_count`, `word_count`) is stored once in `study_documents` and referenced via `document_id` (`ON DELETE SET NULL`), preventing transitive duplication across `conversations`, `study_notes`, `quizzes`, and `flashcards` while preserving generated study artifacts if a source file is deleted.
+- **Documented Phase 1 Controlled Redundancies (Intentional Denormalizations):**
+  1. **`user_id` + `owner_id`:** Both columns exist on `study_documents`, `conversations`, `study_notes`, `quizzes`, and `flashcards` to retain backward compatibility with pre-authentication `owner_id` (`"user:<username>"`) partitioning; when `user_id` is present, `owner_id` is transitively derivable from `users.username`. Phase 2 will drop `owner_id` and enforce `user_id NOT NULL`.
+  2. **`deck_title` on `flashcards`:** Repeated across each card row generated in the same deck instead of introducing a separate `flashcard_decks` header table in Phase 1.
+  3. **`question_count` on `quizzes`:** Cached/derived count of child `quiz_questions` rows maintained by `Quiz.addQuestion(...)` so the Saved Library sidebar displays question counts without running `COUNT(*)` aggregations.
 
 ---
 
-## 🔒 Privacy & Enterprise Security Hardening
-
-- **Zero API Key Exposure:** API keys are never committed or exposed. Injected dynamically via environment variable `${GEMINI_API_KEY}`.
-- **Spring Security & Role-Based Access Control:** Administrative routes and the embedded H2 Console are guarded behind `ROLE_ADMIN` authentication.
-- **BCrypt Password Hashing:** User passwords are encrypted with BCrypt (12 rounds) — zero plaintext storage.
-- **DoS & AI Quota Rate Limiting:** `RateLimitingFilter` enforces a token bucket per client IP (120 req/min general, 30 req/min for AI endpoints), preventing abuse and DoS.
-- **XSS & Prompt Injection Defense:** All user inputs and chat prompts pass through `InputSanitizer` (HTML stripping via Jsoup `Safelist.none()`).
-- **CSV / Formula Injection Neutralization:** Notes exported to Excel beginning with `=`, `+`, `-`, or `@` are safely escaped.
-- **Path Traversal & SSRF Prevention:** Filenames are strictly sanitized, and YouTube video summarization enforces validated YouTube domain whitelisting.
-- **Hardened Security Headers:** Strict CSP, `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, and Referrer-Policy applied across all responses.
-- **Production Error Masking:** Internal stack traces and binding exceptions are strictly hidden from users.
-- **Local-Only Database:** Uploaded lecture materials and conversation histories remain strictly on the host machine in `./data/studymind_db` and are excluded from Git via `.gitignore`.
-
----
-
-## 💻 Tech Stack
-
-- **Language:** Java 21 (LTS)
-- **Framework:** Spring Boot 3.3.4 (Spring Web, Spring Data JPA, Thymeleaf)
-- **Build Tool:** Apache Maven 3.9+
-- **Database:** Embedded H2 Database (File-backed: `./data/studymind_db`)
-- **PDF Extraction:** Apache PDFBox 3.0.3
-- **Excel Generation:** Apache POI 5.3.0
-- **AI Integration:** Google Gemini API via `java.net.http.HttpClient`
-- **Frontend:** HTML5, CSS3, Vanilla JavaScript (AJAX)
-
----
-
-## 🚀 Getting Started
+## Fresh-Clone Setup & Run Steps
 
 ### 1. Prerequisites
-- **Java JDK 21+** installed (`java -version`).
-- **Apache Maven 3.9+** installed (`mvn -version`).
-- A Gemini API key from [Google AI Studio](https://aistudio.google.com/) (free).
+- **Java JDK 21 LTS** (verified on Eclipse Temurin `21.0.13.1`)
+- **Apache Maven 3.9+** (or portable Maven at `..\maven\apache-maven-3.9.9\bin\mvn.cmd`)
+- **PostgreSQL 16** (either via **Docker Compose** or local **PostgreSQL 16** on `localhost:5432`)
+- A **Google Gemini API Key** from [Google AI Studio](https://aistudio.google.com/) (optional for running UI/DB/library/export; required for live AI generation)
 
-### 2. Configure Environment Variable
-
-**PowerShell (Windows):**
+### 2. Clone & Configure `.env`
 ```powershell
-$env:GEMINI_API_KEY="your_gemini_api_key_here"
+git clone https://github.com/mrvivek542/navvv-ai_chatbot_studyHelper.git
+cd navvv-ai_chatbot_studyHelper
+Copy-Item .env.example .env
 ```
+Edit `.env` (never commit `.env`) and set:
+- `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`
+- `DB_URL=jdbc:postgresql://localhost:5432/studymind`, `DB_USER`, `DB_PASSWORD`
+- `GEMINI_API_KEY` (your Gemini API key)
+- `APP_STORAGE_DIR=./storage/documents` (external folder outside PostgreSQL for uploaded files)
+- `APP_ADMIN_PASSWORD`, `APP_USER_PASSWORD` (optional; set only if you want initial seed accounts created on an empty database)
 
-**Command Prompt (Windows):**
-```cmd
-set GEMINI_API_KEY=your_gemini_api_key_here
+### 3. Start PostgreSQL 16 & Run the Application
+
+**Option A — Docker Compose PostgreSQL + Local Maven / `run.bat`:**
+```powershell
+docker compose up -d postgres
 ```
-
-**Bash / Zsh (Linux / macOS):**
-```bash
-export GEMINI_API_KEY="your_gemini_api_key_here"
-```
-
-### 3. Run the Application
-
-**Option A — One-Click (Windows):**
-Double-click `run.bat` or run:
+On Windows, `run.bat` automatically loads `.env`, detects JDK 21, and starts Spring Boot:
 ```cmd
 run.bat
 ```
-
-**Option B — Maven Command:**
-```bash
+Or in PowerShell:
+```powershell
+Get-Content .env | ForEach-Object { if ($_ -match '^\s*([^#=]+?)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1].Trim(), $matches[2].Trim(), 'Process') } }
 mvn spring-boot:run
 ```
 
-### 4. Access the Application
-- **Main Web Interface:** [http://localhost:8080](http://localhost:8080)
-- **H2 Database Console:** [http://localhost:8080/h2-console](http://localhost:8080/h2-console)
-  - JDBC URL: `jdbc:h2:file:./data/studymind_db`
-  - Username: `sa`
-  - Password: *(leave blank)*
+**Option B — Native Local PostgreSQL 16 (No Docker/WSL):**
+Ensure PostgreSQL 16 is listening on `localhost:5432` with role `studymind` and database `studymind` matching `.env`, then execute `run.bat` or `mvn spring-boot:run`.
+
+**Option C — Full Docker Stack (PostgreSQL + App):**
+```powershell
+docker compose --profile full up --build -d
+```
+
+Flyway automatically applies `V1__init_postgres_schema.sql` and `V2__allow_xls_file_type.sql` on an empty database, and Hibernate validates every JPA entity against the schema.
+
+### 4. Access & Automated Tests
+- **Web Application:** [http://localhost:8080](http://localhost:8080)
+- **Automated Test Suite** (runs in isolated test scope using **H2 in PostgreSQL mode** with Flyway `V1` + `V2` and `ddl-auto=validate`):
+```powershell
+mvn test
+```
 
 ---
 
-## 📚 API Endpoints Summary
+## API Endpoints Summary
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/` | Main Chat & Study Dashboard |
-| `POST` | `/api/chat/send` | Send question and receive context-grounded AI reply |
-| `POST` | `/api/documents/upload` | Upload PDF or TXT study file |
-| `GET` | `/api/documents/status` | Get active document metadata and page count |
-| `POST` | `/api/tools/summary` | Generate structured revision summary |
-| `POST` | `/api/tools/mcqs` | Generate 5 multiple-choice questions |
-| `POST` | `/api/tools/flashcards` | Generate 5 active-recall flashcards |
-| `POST` | `/api/modern/youtube-summary` | Summarize educational YouTube video |
-| `POST` | `/api/modern/export/pdf` | Export study notes as a PDF file |
-| `POST` | `/api/modern/export/excel` | Export study topics as an Excel spreadsheet |
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/` | Public | Landing page & interactive study workspace |
+| `GET` / `POST` | `/login`, `/register`, `/logout` | Public | Student authentication & registration forms |
+| `GET` | `/api/auth/me` | Public | Returns `{authenticated: true/false, ...}` |
+| `POST` | `/api/chat/send` | Authenticated | Sanitize query, retrieve RAG chunks, call Gemini, persist turn |
+| `GET` / `PATCH` / `DELETE` | `/api/chat/conversations...` | Authenticated | List, rename, read messages, and delete owned sessions |
+| `POST` | `/api/documents/upload` | Authenticated | Upload PDF, TXT, XLSX, or XLS (stored externally + metadata in PostgreSQL) |
+| `GET` / `DELETE` | `/api/documents/current`, `/clear` | Authenticated | Check or deactivate active RAG document |
+| `GET` / `POST` | `/api/search/chunks`, `/test` | Authenticated | Inspect chunks and run TF-IDF similarity search |
+| `GET` / `POST` / `DELETE` | `/api/library/documents...` | Authenticated | List, inspect, activate, download, and delete saved documents |
+| `GET` / `POST` / `DELETE` | `/api/library/notes...` | Authenticated | List, open, save custom notes (`CUSTOM_NOTE`), and delete notes |
+| `GET` / `DELETE` | `/api/library/quizzes...` | Authenticated | List, open interactive quiz questions, and delete quizzes |
+| `GET` / `DELETE` | `/api/library/flashcards...` | Authenticated | List, open, and delete flashcards |
+| `POST` | `/api/study/summary`, `/mcqs`, `/flashcards` | Authenticated | Generate and persist study aids from active document |
+| `POST` | `/api/modern/youtube-summary` | Authenticated | Summarize YouTube lecture and persist as `study_notes` |
+| `POST` | `/api/modern/export/pdf`, `/excel` | Authenticated | Export study notes as PDF or Excel (`.xlsx`) |
 
 ---
 
-## 📄 License
+## Responsive Screenshots
+
+Real browser captures verified across desktop, tablet, and mobile viewports:
+- **Desktop (`1366x768`):** [`docs/screenshots/desktop-1366px.png`](docs/screenshots/desktop-1366px.png)
+- **Signed-In Workspace (`1366x768`):** [`docs/screenshots/signed-in-workspace.png`](docs/screenshots/signed-in-workspace.png)
+- **Tablet (`768x1024`):** [`docs/screenshots/tablet-768px.png`](docs/screenshots/tablet-768px.png)
+- **Mobile (`360x800`):** [`docs/screenshots/mobile-360px.png`](docs/screenshots/mobile-360px.png)
+
+---
+
+## Known Limitations
+- **Live AI Requires API Key:** Without a valid `GEMINI_API_KEY` in `.env`, chat and study-aid generation endpoints remain operational for persistence testing but return a configuration notice instead of live Gemini output.
+- **Keyword RAG Retrieval:** Current retrieval uses in-memory TF-IDF keyword similarity rather than semantic vector embeddings (`pgvector`).
+- **Single-Node In-Memory Caches:** Active RAG document cache (`DocumentIngestionService`) and sliding-window buckets (`RateLimitingFilter`) are stored in JVM memory (active documents lazily restore from disk + PostgreSQL on restart).
+- **Phase 2 Schema Deferred:** Subject tagging (`subjects`), quiz scoring history (`quiz_attempts`), and spaced repetition (`flashcard_reviews`) are design-only in Phase 2.
+- **Docker on Windows:** Running `docker-compose.yml` via Docker Desktop requires WSL2 or Hyper-V; machines without WSL2 can run native PostgreSQL 16 directly.
+
+---
+
+## License
 This project is open-source and available under the [MIT License](LICENSE).

@@ -9,9 +9,10 @@ build/
 dist/
 
 # ==========================================
-# Local Database & Storage (Privacy / No Leak)
+# Local Database & External File Storage (Privacy / No Leak)
 # ==========================================
 data/
+storage/
 *.mv.db
 *.trace.db
 *.db

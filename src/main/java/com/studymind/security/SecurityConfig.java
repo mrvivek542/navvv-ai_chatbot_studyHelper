@@ -1,17 +1,17 @@
 package com.studymind.security;
 
-import org.springframework.beans.factory.annotation.Value;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -21,21 +21,21 @@ import java.util.List;
 
 /**
  * SecurityConfig provides enterprise-grade Spring Security hardening:
- * 1. Role-Based Access Control (RBAC): Admin routes & H2 Console restricted to ROLE_ADMIN.
- * 2. Strong Password Hashing: BCryptPasswordEncoder (12 rounds).
- * 3. Security Headers: CSP, Frame-Options, X-Content-Type-Options, Referrer-Policy.
- * 4. CORS Whitelisting: Strict localhost origin restrictions.
- * 5. CSRF defense for sensitive operations.
+ * 1. Persistent User Accounts via CustomUserDetailsService.
+ * 2. Adaptive Password Hashing: BCryptPasswordEncoder (12 rounds).
+ * 3. Protected APIs: /api/** strictly requires authentication.
+ * 4. CSRF Defense via CookieCsrfTokenRepository (X-XSRF-TOKEN).
+ * 5. Security Headers: CSP, Frame-Options (SAMEORIGIN), nosniff, Referrer-Policy.
  */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
-    @Value("${app.security.admin-password:${APP_ADMIN_PASSWORD:Admin@StudyMind2026!}}")
-    private String adminPassword;
+    private final CustomUserDetailsService userDetailsService;
 
-    @Value("${app.security.user-password:${APP_USER_PASSWORD:Student@StudyMind2026!}}")
-    private String userPassword;
+    public SecurityConfig(CustomUserDetailsService userDetailsService) {
+        this.userDetailsService = userDetailsService;
+    }
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -43,28 +43,16 @@ public class SecurityConfig {
     }
 
     @Bean
-    public UserDetailsService userDetailsService(PasswordEncoder passwordEncoder) {
-        UserDetails adminUser = User.builder()
-                .username("admin")
-                .password(passwordEncoder.encode(adminPassword))
-                .roles("ADMIN", "USER")
-                .build();
-
-        UserDetails studentUser = User.builder()
-                .username("student")
-                .password(passwordEncoder.encode(userPassword))
-                .roles("USER")
-                .build();
-
-        return new InMemoryUserDetailsManager(adminUser, studentUser);
+    public AuthenticationManager authenticationManager(AuthenticationConfiguration authConfig) throws Exception {
+        return authConfig.getAuthenticationManager();
     }
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(List.of("http://localhost:8080", "http://127.0.0.1:8080"));
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Requested-With"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Requested-With", "X-XSRF-TOKEN"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 
@@ -79,40 +67,71 @@ public class SecurityConfig {
             // 1. CORS
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
 
-            // 2. CSRF (Exempt stateless API and H2 Console while securing standard endpoints)
-            .csrf(csrf -> csrf.ignoringRequestMatchers("/api/**", "/h2-console/**"))
+            // 2. CSRF Defense with CookieCsrfTokenRepository (accessible to client-side fetch for X-XSRF-TOKEN)
+            .csrf(csrf -> {
+                org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler requestHandler =
+                        new org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler();
+                requestHandler.setCsrfRequestAttributeName(null);
+                csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                    .csrfTokenRequestHandler(requestHandler);
+            })
 
-            // 3. Authorization Rules
+            // 3. UserDetailsService binding
+            .userDetailsService(userDetailsService)
+
+            // 4. Authorization Rules
             .authorizeHttpRequests(auth -> auth
-                // Restrict Admin routes and H2 Console strictly to ROLE_ADMIN
-                .requestMatchers("/h2-console/**", "/admin/**").hasRole("ADMIN")
-                // Publicly accessible application routes and assets
+                // Restrict Admin routes strictly to ROLE_ADMIN
+                .requestMatchers("/admin/**").hasRole("ADMIN")
+                // Publicly accessible pages and static assets
                 .requestMatchers(
                     "/",
                     "/index.html",
+                    "/login",
+                    "/register",
+                    "/api/auth/me",
                     "/css/**",
                     "/js/**",
                     "/images/**",
                     "/favicon.ico",
-                    "/error",
-                    "/api/**"
+                    "/error"
                 ).permitAll()
-                // All other routes require authentication
+                // All study APIs and model endpoints strictly require authentication
+                .requestMatchers("/api/**").authenticated()
+                // Any other route requires authentication
                 .anyRequest().authenticated()
             )
 
-            // 4. Form Login & HTTP Basic for Admin access
-            .formLogin(form -> form.permitAll())
-            .httpBasic(basic -> basic.realmName("StudyMind Admin Realm"))
+            // 4b. Return 401 JSON for unauthenticated /api/** calls instead of redirecting to HTML /login
+            .exceptionHandling(ex -> ex
+                .defaultAuthenticationEntryPointFor(
+                    (request, response, authException) -> {
+                        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                        response.getWriter().write("{\"success\":false,\"error\":\"Authentication required.\"}");
+                    },
+                    request -> request.getRequestURI() != null && request.getRequestURI().startsWith("/api/")
+                )
+            )
+
+            // 5. Form Login & Logout
+            .formLogin(form -> form
+                .loginPage("/login")
+                .loginProcessingUrl("/login")
+                .defaultSuccessUrl("/#live-app", false)
+                .failureUrl("/login?error=true")
+                .permitAll()
+            )
             .logout(logout -> logout
                 .logoutUrl("/logout")
-                .logoutSuccessUrl("/")
+                .logoutSuccessUrl("/login?logout=true")
+                .deleteCookies("STUDYMIND_SESSION", "XSRF-TOKEN")
+                .invalidateHttpSession(true)
                 .permitAll()
             )
 
-            // 5. Security Headers
+            // 6. Security Headers
             .headers(headers -> headers
-                // SameOrigin prevents external clickjacking while allowing embedded H2 Console for Admin
                 .frameOptions(frame -> frame.sameOrigin())
                 .contentTypeOptions(contentType -> {})
                 .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))

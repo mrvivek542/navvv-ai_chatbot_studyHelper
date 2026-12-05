@@ -1,16 +1,21 @@
 package com.studymind.dto;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
 /**
- * Data Transfer Object (DTO) for handling chat requests.
- *
- * OOP / Viva Concept:
- * Encapsulation: Grouping request fields into an immutable/structured object
- * rather than passing multiple loose method parameters.
+ * Data Transfer Object (DTO) for handling chat requests with validation constraints.
  */
 public class ChatRequest {
 
+    @NotBlank(message = "Message cannot be empty.")
+    @Size(max = 4000, message = "Message must not exceed 4,000 characters.")
     private String message;
+
     private Long conversationId;
+
+    @Pattern(regexp = "^[a-zA-Z0-9_.-]{0,50}$", message = "Invalid model identifier.")
     private String model;
 
     public ChatRequest() {

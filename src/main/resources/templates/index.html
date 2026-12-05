@@ -30,11 +30,29 @@
                 <a href="#features" class="nav-link">Features</a>
                 <a href="#how-it-works" class="nav-link">How it Works</a>
                 <a href="#live-app" class="nav-link">Live App</a>
+                <a href="javascript:void(0)" onclick="openPrivacyModal()" class="nav-link">Privacy</a>
             </div>
             <div class="nav-actions">
                 <button class="theme-toggle-btn nav-theme-toggle" onclick="toggleTheme()" title="Toggle Theme" aria-label="Toggle Dark and Light Mode">
                     <span id="navThemeIcon">☀️</span>
                 </button>
+
+                <!-- Student Account Status Controls -->
+                <div class="student-nav-group" id="navAuthGroup">
+                    <a th:href="@{/login}" class="btn-auth-link secondary" id="navSignInBtn">Sign In</a>
+                    <a th:href="@{/register}" class="btn-auth-link primary" id="navRegisterBtn">Create Account</a>
+
+                    <div class="student-pill" id="navStudentPill" style="display: none;" title="Signed in student account">
+                        <span class="student-pill-avatar" id="navStudentAvatar">S</span>
+                        <span id="navStudentName">Student</span>
+                    </div>
+
+                    <form th:action="@{/logout}" method="post" id="navLogoutForm" style="display: none; margin: 0;">
+                        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                        <button type="submit" class="btn-signout-nav" title="Sign out of student account">Sign Out</button>
+                    </form>
+                </div>
+
                 <a href="#live-app" class="btn-launch-glow">
                     <span>Launch App</span>
                     <span class="btn-arrow">➔</span>
@@ -289,31 +307,71 @@
         <!-- Backdrop for mobile drawer -->
         <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleSidebarDrawer()" aria-hidden="true"></div>
 
-        <!-- Sidebar: Study Sessions & File Upload -->
+        <!-- Sidebar: Study Sessions & Saved Library -->
         <aside class="sidebar" id="appSidebar">
-            <div class="sidebar-header">
-                <button class="new-chat-btn" onclick="startNewChat()">
-                    <span>✦</span>
-                    <span>New Study Session</span>
+            <div class="sidebar-drawer-topbar">
+                <span class="sidebar-drawer-title">Study Workspace</span>
+                <button type="button" class="sidebar-close-btn" id="mobileSidebarClose" onclick="toggleSidebarDrawer(false)" aria-label="Close Study Sessions Drawer" title="Close">✕</button>
+            </div>
+            <!-- Primary Sidebar Mode Tabs -->
+            <div class="sidebar-mode-tabs" role="tablist" aria-label="Workspace Sidebar Sections">
+                <button type="button" class="sidebar-tab-btn active" id="tabSessionsBtn" role="tab" aria-selected="true" onclick="switchSidebarTab('sessions')">
+                    💬 Sessions
+                </button>
+                <button type="button" class="sidebar-tab-btn" id="tabLibraryBtn" role="tab" aria-selected="false" onclick="switchSidebarTab('library')">
+                    📚 Saved Library
                 </button>
             </div>
 
-            <!-- Upload Area -->
-            <input type="file" id="fileInput" accept=".pdf,.txt,.xlsx,.xls" style="display: none;" onchange="handleFileUpload(event)">
-            <div class="upload-box" onclick="document.getElementById('fileInput').click()">
-                <div class="upload-title"><span>↑</span> Upload Study File</div>
-                <div class="upload-sub">PDF, TXT, or Excel (Max 5 MB)</div>
+            <!-- Panel 1: Chat Sessions & Upload -->
+            <div id="sessionsPanel" class="sidebar-panel active">
+                <div class="sidebar-header">
+                    <button class="new-chat-btn" onclick="startNewChat()">
+                        <span>✦</span>
+                        <span>New Study Session</span>
+                    </button>
+                </div>
+
+                <!-- Upload Area -->
+                <input type="file" id="fileInput" accept=".pdf,.txt,.xlsx,.xls" style="display: none;" onchange="handleFileUpload(event)">
+                <div class="upload-box" onclick="document.getElementById('fileInput').click()">
+                    <div class="upload-title"><span>↑</span> Upload Study File</div>
+                    <div class="upload-sub">PDF, TXT, or Excel (Max 5 MB)</div>
+                </div>
+
+                <!-- Active Document Badge -->
+                <div class="active-doc-badge" id="activeDocBadge">
+                    <div class="doc-info" id="activeDocInfo">📄 notes.pdf</div>
+                    <button class="clear-doc-btn" onclick="clearActiveDoc()" title="Deactivate document">✕</button>
+                </div>
+
+                <div class="section-label" style="display:flex; justify-content:space-between; align-items:center;">
+                    <span>Study Sessions</span>
+                    <button class="clear-all-sessions-btn" onclick="clearAllConversations()" title="Delete all your saved study sessions" style="background:none; border:none; color:var(--text-tertiary); font-size:0.75rem; cursor:pointer; padding:2px 6px;">🗑️ Clear All</button>
+                </div>
+                <div class="history-list" id="historyList">
+                    <!-- Dynamically loaded conversation list -->
+                </div>
             </div>
 
-            <!-- Active Document Badge -->
-            <div class="active-doc-badge" id="activeDocBadge">
-                <div class="doc-info" id="activeDocInfo">📄 notes.pdf</div>
-                <button class="clear-doc-btn" onclick="clearActiveDoc()" title="Remove document">✕</button>
-            </div>
-
-            <div class="section-label">Study Sessions</div>
-            <div class="history-list" id="historyList">
-                <!-- Dynamically loaded conversation list -->
+            <!-- Panel 2: Saved Library (Documents, Notes, Quizzes, Flashcards) -->
+            <div id="libraryPanel" class="sidebar-panel" style="display: none;">
+                <div class="library-subtabs" role="tablist" aria-label="Saved Study Material Categories">
+                    <button type="button" class="library-subtab-btn active" data-lib-tab="documents" onclick="switchLibraryTab('documents')">📄 Docs</button>
+                    <button type="button" class="library-subtab-btn" data-lib-tab="notes" onclick="switchLibraryTab('notes')">📝 Notes</button>
+                    <button type="button" class="library-subtab-btn" data-lib-tab="quizzes" onclick="switchLibraryTab('quizzes')">🎯 Quizzes</button>
+                    <button type="button" class="library-subtab-btn" data-lib-tab="flashcards" onclick="switchLibraryTab('flashcards')">⚡ Cards</button>
+                </div>
+                <div class="library-toolbar">
+                    <span id="libraryCountLabel" class="library-count-label">Saved Items</span>
+                    <div style="display:flex; gap:6px;">
+                        <button type="button" id="addCustomNoteBtn" class="library-mini-btn" onclick="openNewNoteModal()" style="display:none;" title="Save a new study note">+ Note</button>
+                        <button type="button" class="library-mini-btn" onclick="refreshActiveLibraryTab()" title="Refresh saved items">↻</button>
+                    </div>
+                </div>
+                <div class="library-list" id="libraryList">
+                    <!-- Dynamically loaded saved items -->
+                </div>
             </div>
         </aside>
 
@@ -375,6 +433,10 @@
                 <button class="tool-btn" onclick="exportCurrentChatAsExcel()">
                     <span>📊</span>
                     <span>Export Excel</span>
+                </button>
+                <button class="tool-btn" onclick="openSavedLibrary()">
+                    <span>📚</span>
+                    <span>Saved Library</span>
                 </button>
             </div>
 
@@ -438,8 +500,9 @@
             <div class="footer-links-col">
                 <h4 class="footer-heading">Project Links</h4>
                 <a href="https://github.com/mrvivek542/navvv-ai_chatbot_studyHelper" target="_blank" rel="noopener" class="footer-link">GitHub Repository</a>
-                <a href="http://localhost:8080/h2-console" target="_blank" rel="noopener" class="footer-link">Database Console</a>
+                <a href="#live-app" onclick="openSavedLibrary()" class="footer-link">Saved Study Library</a>
                 <a href="#hero" class="footer-link">B.Tech AIML Project</a>
+                <a href="javascript:void(0)" onclick="openPrivacyModal()" class="footer-link">Privacy & Transparency</a>
             </div>
         </div>
         <div class="footer-bottom">
@@ -489,6 +552,78 @@
         </div>
     </div>
 
+    <!-- Privacy & Data Transparency Modal -->
+    <div id="privacyModal" class="modal-backdrop" aria-hidden="true" role="dialog" aria-labelledby="privacyModalTitle" onclick="if(event.target === this) closePrivacyModal()">
+        <div class="modal-card">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <span class="modal-icon">🔒</span>
+                    <h3 id="privacyModalTitle" class="modal-title">Privacy & AI Data Transparency</h3>
+                </div>
+                <button type="button" class="modal-close-btn" onclick="closePrivacyModal()" aria-label="Close dialog">✕</button>
+            </div>
+            <div class="modal-body" style="line-height:1.6; font-size:0.9rem; color:var(--text-secondary); display:flex; flex-direction:column; gap:12px;">
+                <p><strong>1. Document Isolation:</strong> Uploaded study files (PDF, TXT, Excel) are stored securely outside the database with metadata scoped strictly to your student account. Other students cannot access your documents or citations.</p>
+                <p><strong>2. AI Provider Usage:</strong> When you converse with the AI or generate revision materials, prompts and relevant context chunks are transmitted via encrypted HTTPS to Google Gemini for real-time model inference. No student study data is sold or shared with advertisers.</p>
+                <p><strong>3. Data Retention & Control:</strong> Your chat history, saved summaries, quizzes, and flashcards are stored in PostgreSQL scoped to your student login. You can delete individual items anytime or clear saved sessions via <em>Clear All</em>.</p>
+                <p><strong>4. YouTube Ingestion:</strong> Video metadata is queried directly from official YouTube OEMBED services without third-party tracking proxies.</p>
+                <p><strong>5. Password Recovery Notice:</strong> StudyMind accounts run on a self-contained local database without an outbound SMTP mail service. To reset credentials, please contact your university administrator or instructor.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="modal-btn-primary" onclick="closePrivacyModal()">
+                    <span>I Understand</span>
+                    <span>✓</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Saved Study Material Viewer Modal (Notes, Interactive Quizzes, Interactive Flashcards) -->
+    <div id="libraryModal" class="modal-backdrop" aria-hidden="true" role="dialog" aria-labelledby="libraryModalTitle" onclick="if(event.target === this) closeLibraryModal()">
+        <div class="modal-card modal-card-wide">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <span class="modal-icon" id="libraryModalIcon">📚</span>
+                    <h3 id="libraryModalTitle" class="modal-title">Study Material</h3>
+                </div>
+                <button type="button" class="modal-close-btn" onclick="closeLibraryModal()" aria-label="Close dialog">✕</button>
+            </div>
+            <div class="modal-body library-modal-body" id="libraryModalBody"></div>
+            <div class="modal-footer" id="libraryModalFooter">
+                <button type="button" class="modal-btn-cancel" onclick="closeLibraryModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- New Study Note Modal -->
+    <div id="newNoteModal" class="modal-backdrop" aria-hidden="true" role="dialog" aria-labelledby="newNoteModalTitle" onclick="if(event.target === this) closeNewNoteModal()">
+        <div class="modal-card">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <span class="modal-icon">📝</span>
+                    <h3 id="newNoteModalTitle" class="modal-title">Save Study Note</h3>
+                </div>
+                <button type="button" class="modal-close-btn" onclick="closeNewNoteModal()" aria-label="Close dialog">✕</button>
+            </div>
+            <form id="newNoteForm" onsubmit="submitCustomNote(event)">
+                <div class="modal-body">
+                    <label for="newNoteTitle" class="modal-label">Note Title</label>
+                    <input type="text" id="newNoteTitle" class="modal-input" maxlength="160" placeholder="e.g., Operating Systems Unit 2 Notes" required />
+                    <label for="newNoteContent" class="modal-label" style="margin-top:14px;">Content</label>
+                    <textarea id="newNoteContent" class="modal-input modal-textarea" rows="6" maxlength="50000" placeholder="Write or paste your summary or revision notes..." required></textarea>
+                    <div id="newNoteError" class="modal-error-message" role="alert" style="display:none;"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="modal-btn-cancel" onclick="closeNewNoteModal()">Cancel</button>
+                    <button type="submit" id="newNoteSubmitBtn" class="modal-btn-primary">
+                        <span>Save Note</span>
+                        <span>✓</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Script handling DB History & Multi-turn Interactions -->
     <script>
         const chatWindow = document.getElementById('chatWindow');
@@ -497,13 +632,96 @@
         const historyList = document.getElementById('historyList');
 
         let currentConversationId = null;
+        let currentLibraryTab = 'documents';
 
-        // Load conversation list, document state, and theme on page load
-        document.addEventListener('DOMContentLoaded', () => {
+        // CSRF helper for mutating fetch requests
+        function getCsrfToken() {
+            const match = document.cookie.match(new RegExp('(^|;\\s*)(XSRF-TOKEN)=([^;]*)'));
+            return match ? decodeURIComponent(match[3]) : '';
+        }
+
+        async function parseJsonSafely(res) {
+            const ct = res.headers.get('content-type') || '';
+            if (!ct.toLowerCase().includes('application/json')) {
+                return null;
+            }
+            try {
+                return await res.json();
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function renderSignedOutWorkspaceState() {
+            const badge = document.getElementById('activeDocBadge');
+            if (badge) badge.style.display = 'none';
+
+            if (historyList) {
+                historyList.innerHTML = `
+                    <div class="empty-sessions">
+                        <span class="empty-icon">🔒</span>
+                        <p class="empty-text">Sign in to view and save your study sessions.</p>
+                    </div>`;
+            }
+
+            const listEl = document.getElementById('libraryList');
+            const countEl = document.getElementById('libraryCountLabel');
+            if (countEl) countEl.innerText = 'Sign in required';
+            if (listEl) {
+                listEl.innerHTML = '<div class="empty-sessions"><span class="empty-icon">🔒</span><p class="empty-text">Sign in to view your saved library.</p></div>';
+            }
+        }
+
+        // Load auth first; only query protected study endpoints when authenticated
+        document.addEventListener('DOMContentLoaded', async () => {
             initTheme();
-            loadConversations();
-            checkCurrentDoc();
+            const isAuthenticated = await checkAuthStatus();
+            if (isAuthenticated) {
+                loadConversations();
+                checkCurrentDoc();
+                loadLibraryTab(currentLibraryTab);
+            } else {
+                renderSignedOutWorkspaceState();
+            }
         });
+
+        async function checkAuthStatus() {
+            try {
+                const res = await fetch('/api/auth/me');
+                if (!res.ok) return false;
+                const data = await parseJsonSafely(res);
+                if (!data) return false;
+                const signInBtn = document.getElementById('navSignInBtn');
+                const registerBtn = document.getElementById('navRegisterBtn');
+                const studentPill = document.getElementById('navStudentPill');
+                const studentAvatar = document.getElementById('navStudentAvatar');
+                const studentName = document.getElementById('navStudentName');
+                const logoutForm = document.getElementById('navLogoutForm');
+
+                if (data.authenticated) {
+                    if (signInBtn) signInBtn.style.display = 'none';
+                    if (registerBtn) registerBtn.style.display = 'none';
+                    if (studentPill) {
+                        studentPill.style.display = 'inline-flex';
+                        const displayName = data.fullName || data.name || data.username || 'Student';
+                        const initial = displayName.trim().charAt(0).toUpperCase();
+                        if (studentAvatar) studentAvatar.innerText = initial;
+                        if (studentName) studentName.innerText = displayName;
+                    }
+                    if (logoutForm) logoutForm.style.display = 'inline-flex';
+                    return true;
+                } else {
+                    if (signInBtn) signInBtn.style.display = 'inline-flex';
+                    if (registerBtn) registerBtn.style.display = 'inline-flex';
+                    if (studentPill) studentPill.style.display = 'none';
+                    if (logoutForm) logoutForm.style.display = 'none';
+                    return false;
+                }
+            } catch (err) {
+                console.warn('Could not verify auth status', err);
+                return false;
+            }
+        }
 
         function initTheme() {
             const savedTheme = localStorage.getItem('studymind-theme') || 'dark';
@@ -533,14 +751,19 @@
         async function checkCurrentDoc() {
             try {
                 const res = await fetch('/api/documents/current');
-                const data = await res.json();
+                if (res.status === 401 || res.status === 403 || !res.ok) {
+                    const badge = document.getElementById('activeDocBadge');
+                    if (badge) badge.style.display = 'none';
+                    return;
+                }
+                const data = await parseJsonSafely(res);
                 const badge = document.getElementById('activeDocBadge');
                 const info = document.getElementById('activeDocInfo');
 
-                if (data.active) {
+                if (data && data.active) {
                     badge.style.display = 'flex';
                     info.innerText = `📄 ${data.fileName} (${data.totalPages} pgs, ${data.totalWords} words)`;
-                } else {
+                } else if (badge) {
                     badge.style.display = 'none';
                 }
             } catch (err) {
@@ -565,16 +788,29 @@
             showToast(`Uploading and extracting "${file.name}"...`, 'info');
 
             try {
+                const headers = {};
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+
                 const res = await fetch('/api/documents/upload', {
                     method: 'POST',
+                    headers: headers,
                     body: formData
                 });
+
+                if (res.status === 401 || res.status === 403) {
+                    appendMessage('ai', '🔒 Please sign in to upload and isolate study documents.');
+                    showToast('Please sign in to upload files', 'error');
+                    return;
+                }
+
                 const data = await res.json();
 
                 if (data.success) {
                     appendMessage('ai', `✅ "${data.fileName}" loaded successfully! (${data.totalPages} pages, ${data.totalWords} words). You can now ask questions based on this file.`);
                     showToast(`"${data.fileName}" loaded successfully!`, 'success');
                     checkCurrentDoc();
+                    loadLibraryTab('documents');
                 } else {
                     appendMessage('ai', `❌ Upload failed: ${data.message}`);
                     showToast(data.message || 'Upload failed', 'error');
@@ -590,7 +826,18 @@
         async function clearActiveDoc() {
             if (!confirm('Remove the currently active study file?')) return;
             try {
-                await fetch('/api/documents/clear', { method: 'DELETE' });
+                const headers = {};
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+
+                const res = await fetch('/api/documents/clear', { 
+                    method: 'DELETE',
+                    headers: headers
+                });
+                if (res.status === 401 || res.status === 403) {
+                    showToast('Please sign in to manage documents', 'error');
+                    return;
+                }
                 checkCurrentDoc();
                 appendMessage('ai', 'Study document removed. Resuming standard AI tutor mode.');
                 showToast('Active document removed', 'info');
@@ -609,12 +856,30 @@
             createTypingBubble();
 
             try {
-                const res = await fetch(`/api/study/${type}`, { method: 'POST' });
+                const headers = {};
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+
+                const res = await fetch(`/api/study/${type}`, { 
+                    method: 'POST',
+                    headers: headers
+                });
+
+                if (res.status === 401 || res.status === 403) {
+                    removeTypingBubble();
+                    appendMessage('ai', '🔒 Please sign in to generate personalized study aids.');
+                    showToast('Please sign in first', 'error');
+                    return;
+                }
+
                 const data = await res.json();
                 removeTypingBubble();
 
                 if (data.success && data.data) {
                     appendMessage('ai', data.data);
+                    const tabMap = { summary: 'notes', mcqs: 'quizzes', flashcards: 'flashcards' };
+                    loadLibraryTab(tabMap[type] || currentLibraryTab);
+                    showToast(`Saved to your ${tabMap[type] || 'study'} library!`, 'success');
                 } else {
                     appendMessage('ai', `⚠️ ${data.error || 'Failed to generate study aid. Make sure a study document is uploaded.'}`);
                 }
@@ -644,6 +909,7 @@
                 submitBtn.innerHTML = '<span>Generate Notes</span><span>➔</span>';
             }
             modal.classList.add('modal-active');
+            modal.classList.add('active');
             modal.setAttribute('aria-hidden', 'false');
             setTimeout(() => input?.focus(), 100);
         }
@@ -652,6 +918,23 @@
             const modal = document.getElementById('youtubeModal');
             if (!modal) return;
             modal.classList.remove('modal-active');
+            modal.classList.remove('active');
+            modal.setAttribute('aria-hidden', 'true');
+        }
+
+        function openPrivacyModal() {
+            const modal = document.getElementById('privacyModal');
+            if (!modal) return;
+            modal.classList.add('modal-active');
+            modal.classList.add('active');
+            modal.setAttribute('aria-hidden', 'false');
+        }
+
+        function closePrivacyModal() {
+            const modal = document.getElementById('privacyModal');
+            if (!modal) return;
+            modal.classList.remove('modal-active');
+            modal.classList.remove('active');
             modal.setAttribute('aria-hidden', 'true');
         }
 
@@ -713,17 +996,30 @@
             showToast('Fetching YouTube transcript and synthesizing notes...', 'info');
 
             try {
+                const headers = { 'Content-Type': 'application/json' };
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+
                 const res = await fetch('/api/modern/youtube-summary', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: headers,
                     body: JSON.stringify({ url: url })
                 });
+
+                if (res.status === 401 || res.status === 403) {
+                    removeTypingBubble();
+                    appendMessage('ai', '🔒 Please sign in to summarize YouTube lectures.');
+                    showToast('Please sign in first', 'error');
+                    return;
+                }
+
                 const data = await res.json();
                 removeTypingBubble();
 
                 if (data.success && data.data) {
                     appendMessage('ai', data.data);
-                    showToast('YouTube lecture notes generated successfully!', 'success');
+                    loadLibraryTab('notes');
+                    showToast('YouTube lecture notes saved to Library!', 'success');
                 } else {
                     const errMessage = data.error || 'Could not process the YouTube link.';
                     appendMessage('ai', `⚠️ ${errMessage}`);
@@ -762,9 +1058,13 @@
             appendMessage('ai', '⏳ Preparing your formatted study notes PDF download...');
 
             try {
+                const headers = { 'Content-Type': 'application/json' };
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+
                 const res = await fetch('/api/modern/export/pdf', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: headers,
                     body: JSON.stringify({
                         title: "StudyMind AI - Academic Revision Notes",
                         content: content
@@ -798,9 +1098,13 @@
             showToast('Preparing Excel workbook...', 'info');
 
             try {
+                const headers = { 'Content-Type': 'application/json' };
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+
                 const res = await fetch('/api/modern/export/excel', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: headers,
                     body: JSON.stringify({
                         title: "Study Revision Sheet",
                         content: content
@@ -831,10 +1135,21 @@
         async function loadConversations() {
             try {
                 const res = await fetch('/api/chat/conversations');
+                if (res.status === 401 || res.status === 403) {
+                    historyList.innerHTML = `
+                        <div class="empty-sessions">
+                            <span class="empty-icon">🔒</span>
+                            <p class="empty-text">Sign in to view and save your study sessions.</p>
+                        </div>`;
+                    return;
+                }
                 if (!res.ok) {
                     throw new Error(`Server returned HTTP ${res.status}`);
                 }
-                const data = await res.json();
+                const data = await parseJsonSafely(res);
+                if (!data) {
+                    throw new Error('Unexpected non-JSON response from server');
+                }
                 historyList.innerHTML = '';
 
                 // Handle error object response (e.g. { success: false, error: "..." })
@@ -870,8 +1185,21 @@
                     titleSpan.className = 'history-title';
                     titleSpan.innerText = item.title || 'Untitled Session';
 
+                    const actionsDiv = document.createElement('div');
+                    actionsDiv.className = 'history-item-actions';
+
+                    const renameBtn = document.createElement('button');
+                    renameBtn.className = 'history-item-btn rename-chat-btn';
+                    renameBtn.innerHTML = '✏️';
+                    renameBtn.title = 'Rename session';
+                    renameBtn.setAttribute('aria-label', `Rename session ${item.title || ''}`);
+                    renameBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        promptRenameConversation(item.id, item.title);
+                    };
+
                     const delBtn = document.createElement('button');
-                    delBtn.className = 'delete-chat-btn';
+                    delBtn.className = 'history-item-btn delete-chat-btn';
                     delBtn.innerHTML = '✕';
                     delBtn.title = 'Delete session';
                     delBtn.setAttribute('aria-label', `Delete session ${item.title || ''}`);
@@ -880,8 +1208,11 @@
                         deleteConversation(item.id);
                     };
 
+                    actionsDiv.appendChild(renameBtn);
+                    actionsDiv.appendChild(delBtn);
+
                     el.appendChild(titleSpan);
-                    el.appendChild(delBtn);
+                    el.appendChild(actionsDiv);
                     historyList.appendChild(el);
                 });
             } catch (err) {
@@ -891,6 +1222,32 @@
                         <span class="empty-icon">⚠️</span>
                         <p class="empty-text">Failed to load sessions.<br><button class="retry-btn" onclick="loadConversations()">Tap to Retry</button></p>
                     </div>`;
+            }
+        }
+
+        async function promptRenameConversation(id, currentTitle) {
+            const newTitle = prompt('Enter a new title for this study session:', currentTitle || '');
+            if (!newTitle || newTitle.trim() === '' || newTitle.trim() === currentTitle) return;
+
+            try {
+                const headers = { 'Content-Type': 'application/json' };
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+
+                const res = await fetch(`/api/chat/conversations/${id}/rename`, {
+                    method: 'PATCH',
+                    headers: headers,
+                    body: JSON.stringify({ title: newTitle.trim() })
+                });
+
+                if (res.ok) {
+                    showToast('Session renamed', 'success');
+                    loadConversations();
+                } else {
+                    showToast('Failed to rename session', 'error');
+                }
+            } catch (err) {
+                showToast('Error renaming session', 'error');
             }
         }
 
@@ -929,14 +1286,48 @@
         async function deleteConversation(id) {
             if (!confirm('Delete this study session?')) return;
             try {
-                await fetch(`/api/chat/conversations/${id}`, { method: 'DELETE' });
-                if (currentConversationId === id) {
-                    startNewChat();
+                const headers = {};
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+
+                const res = await fetch(`/api/chat/conversations/${id}`, { 
+                    method: 'DELETE',
+                    headers: headers
+                });
+                if (res.ok) {
+                    if (currentConversationId === id) {
+                        startNewChat();
+                    } else {
+                        loadConversations();
+                    }
+                    showToast('Session deleted', 'info');
                 } else {
-                    loadConversations();
+                    showToast('Failed to delete session', 'error');
                 }
             } catch (err) {
-                alert('Failed to delete session');
+                showToast('Failed to delete session', 'error');
+            }
+        }
+
+        async function clearAllConversations() {
+            if (!confirm('Are you sure you want to delete all saved study sessions?')) return;
+            try {
+                const headers = {};
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+
+                const res = await fetch('/api/chat/conversations', {
+                    method: 'DELETE',
+                    headers: headers
+                });
+                if (res.ok) {
+                    startNewChat();
+                    showToast('All study sessions deleted', 'info');
+                } else {
+                    showToast('Failed to clear sessions', 'error');
+                }
+            } catch (err) {
+                showToast('Error deleting sessions', 'error');
             }
         }
 
@@ -995,15 +1386,26 @@
 
             try {
                 const selectedModel = document.getElementById('modelSelector')?.value || 'gemini-3.5-flash-lite';
+                const headers = { 'Content-Type': 'application/json' };
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+
                 const response = await fetch('/api/chat/send', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: headers,
                     body: JSON.stringify({ 
                         message: text,
                         conversationId: currentConversationId,
                         model: selectedModel
                     })
                 });
+
+                if (response.status === 401 || response.status === 403) {
+                    removeTypingBubble();
+                    appendMessage('ai', '🔒 Please sign in to chat and save your study conversations.');
+                    showToast('Please sign in to chat', 'error');
+                    return;
+                }
 
                 const data = await response.json();
                 removeTypingBubble();
@@ -1046,12 +1448,24 @@
         }
 
         /* Mobile Sidebar Drawer Toggle */
-        function toggleSidebarDrawer() {
+        function toggleSidebarDrawer(forceOpen) {
             const sidebar = document.getElementById('appSidebar');
             const backdrop = document.getElementById('sidebarBackdrop');
-            if (sidebar) sidebar.classList.toggle('active');
-            if (backdrop) backdrop.classList.toggle('active');
+            if (!sidebar || !backdrop) return;
+            const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !sidebar.classList.contains('active');
+            sidebar.classList.toggle('active', shouldOpen);
+            backdrop.classList.toggle('active', shouldOpen);
         }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                toggleSidebarDrawer(false);
+                closeYouTubeModal();
+                closePrivacyModal();
+                closeLibraryModal();
+                closeNewNoteModal();
+            }
+        });
 
         /* 3D Card Hover Tilt */
         function initTiltEffects() {
@@ -1104,13 +1518,457 @@
                 });
             }
 
-            // Keyboard shortcut: Escape to close YouTube modal
+            // Keyboard shortcut: Escape to close modals
             document.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape') {
                     closeYouTubeModal();
+                    closePrivacyModal();
+                    closeLibraryModal();
+                    closeNewNoteModal();
                 }
             });
         });
+
+        /* =====================================================================
+         * SAVED LIBRARY (Documents, Notes, Quizzes, Flashcards)
+         * ===================================================================== */
+        function switchSidebarTab(tab) {
+            const sessionsPanel = document.getElementById('sessionsPanel');
+            const libraryPanel = document.getElementById('libraryPanel');
+            const tabSessionsBtn = document.getElementById('tabSessionsBtn');
+            const tabLibraryBtn = document.getElementById('tabLibraryBtn');
+            const isLibrary = tab === 'library';
+
+            if (sessionsPanel) sessionsPanel.style.display = isLibrary ? 'none' : 'flex';
+            if (libraryPanel) libraryPanel.style.display = isLibrary ? 'flex' : 'none';
+            if (tabSessionsBtn) {
+                tabSessionsBtn.classList.toggle('active', !isLibrary);
+                tabSessionsBtn.setAttribute('aria-selected', String(!isLibrary));
+            }
+            if (tabLibraryBtn) {
+                tabLibraryBtn.classList.toggle('active', isLibrary);
+                tabLibraryBtn.setAttribute('aria-selected', String(isLibrary));
+            }
+            if (isLibrary) {
+                loadLibraryTab(currentLibraryTab);
+            }
+        }
+
+        function openSavedLibrary() {
+            switchSidebarTab('library');
+            const sidebar = document.getElementById('appSidebar');
+            const backdrop = document.getElementById('sidebarBackdrop');
+            if (window.innerWidth <= 992 && sidebar && !sidebar.classList.contains('active')) {
+                sidebar.classList.add('active');
+                if (backdrop) backdrop.classList.add('active');
+            }
+        }
+
+        function switchLibraryTab(category) {
+            currentLibraryTab = category;
+            document.querySelectorAll('.library-subtab-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.libTab === category);
+            });
+            const addNoteBtn = document.getElementById('addCustomNoteBtn');
+            if (addNoteBtn) {
+                addNoteBtn.style.display = category === 'notes' ? 'inline-flex' : 'none';
+            }
+            loadLibraryTab(category);
+        }
+
+        function refreshActiveLibraryTab() {
+            loadLibraryTab(currentLibraryTab);
+        }
+
+        async function loadLibraryTab(category) {
+            const listEl = document.getElementById('libraryList');
+            const countEl = document.getElementById('libraryCountLabel');
+            if (!listEl) return;
+
+            listEl.innerHTML = '<div class="empty-sessions"><p class="empty-text">Loading...</p></div>';
+            try {
+                const res = await fetch(`/api/library/${category}`);
+                if (res.status === 401 || res.status === 403) {
+                    if (countEl) countEl.innerText = 'Sign in required';
+                    listEl.innerHTML = '<div class="empty-sessions"><span class="empty-icon">🔒</span><p class="empty-text">Sign in to view your saved library.</p></div>';
+                    return;
+                }
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const items = await parseJsonSafely(res);
+                const list = Array.isArray(items) ? items : [];
+                if (countEl) countEl.innerText = `${list.length} saved`;
+                renderLibraryItems(category, list, listEl);
+            } catch (err) {
+                console.error('Failed to load library tab', category, err);
+                listEl.innerHTML = '<div class="empty-sessions"><span class="empty-icon">⚠️</span><p class="empty-text">Could not load saved items.</p></div>';
+            }
+        }
+
+        function renderLibraryItems(category, items, container) {
+            container.innerHTML = '';
+            if (items.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'empty-sessions';
+                const icon = document.createElement('span');
+                icon.className = 'empty-icon';
+                icon.innerText = category === 'documents' ? '📄' : category === 'notes' ? '📝' : category === 'quizzes' ? '🎯' : '⚡';
+                const p = document.createElement('p');
+                p.className = 'empty-text';
+                p.innerText = `No saved ${category} yet.`;
+                empty.appendChild(icon);
+                empty.appendChild(p);
+                container.appendChild(empty);
+                return;
+            }
+
+            items.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'library-item-card';
+
+                const mainBtn = document.createElement('button');
+                mainBtn.type = 'button';
+                mainBtn.className = 'library-item-main';
+                mainBtn.onclick = () => openLibraryItem(category, item.id);
+
+                const titleEl = document.createElement('div');
+                titleEl.className = 'library-item-title';
+                const metaEl = document.createElement('div');
+                metaEl.className = 'library-item-meta';
+
+                if (category === 'documents') {
+                    titleEl.innerText = `📄 ${item.fileName}`;
+                    metaEl.innerText = `${(item.fileType || '').toUpperCase()} • ${item.pageCount} pgs • ${formatBytes(item.fileSizeBytes)}`;
+                } else if (category === 'notes') {
+                    titleEl.innerText = `📝 ${item.title}`;
+                    metaEl.innerText = `${formatSourceType(item.sourceType)} • ${formatShortDate(item.createdAt)}`;
+                } else if (category === 'quizzes') {
+                    titleEl.innerText = `🎯 ${item.title}`;
+                    metaEl.innerText = `${item.questionCount} questions • ${formatShortDate(item.createdAt)}`;
+                } else {
+                    titleEl.innerText = `⚡ ${item.frontText}`;
+                    metaEl.innerText = `${item.deckTitle} • Card #${item.cardOrder}`;
+                }
+
+                mainBtn.appendChild(titleEl);
+                mainBtn.appendChild(metaEl);
+
+                const actions = document.createElement('div');
+                actions.className = 'library-item-actions';
+
+                if (category === 'documents') {
+                    const useBtn = document.createElement('button');
+                    useBtn.type = 'button';
+                    useBtn.className = 'history-item-btn';
+                    useBtn.innerText = '▶';
+                    useBtn.title = 'Activate for RAG Chat';
+                    useBtn.onclick = (e) => { e.stopPropagation(); activateSavedDocument(item.id); };
+                    actions.appendChild(useBtn);
+                }
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'history-item-btn delete-chat-btn';
+                delBtn.innerText = '✕';
+                delBtn.title = `Delete ${category.slice(0, -1)}`;
+                delBtn.onclick = (e) => { e.stopPropagation(); deleteLibraryItem(category, item.id); };
+                actions.appendChild(delBtn);
+
+                card.appendChild(mainBtn);
+                card.appendChild(actions);
+                container.appendChild(card);
+            });
+        }
+
+        async function activateSavedDocument(id) {
+            try {
+                const headers = {};
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+                const res = await fetch(`/api/library/documents/${id}/activate`, { method: 'POST', headers });
+                if (!res.ok) throw new Error('Activation failed');
+                const data = await res.json();
+                checkCurrentDoc();
+                showToast(`"${data.document?.fileName || 'Document'}" activated for RAG chat`, 'success');
+                if (window.innerWidth <= 992) toggleSidebarDrawer();
+            } catch (err) {
+                showToast('Could not activate document', 'error');
+            }
+        }
+
+        async function openLibraryItem(category, id) {
+            try {
+                const res = await fetch(`/api/library/${category}/${id}`);
+                if (!res.ok) throw new Error('Not found');
+                const item = await parseJsonSafely(res);
+                if (!item) throw new Error('Invalid response');
+                showLibraryDetailModal(category, item);
+            } catch (err) {
+                showToast('Could not open saved item', 'error');
+            }
+        }
+
+        function showLibraryDetailModal(category, item) {
+            const modal = document.getElementById('libraryModal');
+            const iconEl = document.getElementById('libraryModalIcon');
+            const titleEl = document.getElementById('libraryModalTitle');
+            const bodyEl = document.getElementById('libraryModalBody');
+            const footerEl = document.getElementById('libraryModalFooter');
+            if (!modal || !bodyEl || !footerEl) return;
+
+            bodyEl.innerHTML = '';
+            footerEl.innerHTML = '';
+
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'modal-btn-cancel';
+            closeBtn.innerText = 'Close';
+            closeBtn.onclick = closeLibraryModal;
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'modal-btn-danger';
+            delBtn.innerText = 'Delete';
+            delBtn.onclick = async () => {
+                const removed = await deleteLibraryItem(category, item.id);
+                if (removed) closeLibraryModal();
+            };
+
+            if (category === 'documents') {
+                iconEl.innerText = '📄';
+                titleEl.innerText = item.fileName || 'Saved Document';
+
+                const meta = document.createElement('div');
+                meta.className = 'library-detail-meta';
+                meta.innerText = `Type: ${(item.fileType || '').toUpperCase()} • Pages: ${item.pageCount} • Words: ${item.wordCount} • Size: ${formatBytes(item.fileSizeBytes)} • Uploaded: ${formatShortDate(item.createdAt)}`;
+                bodyEl.appendChild(meta);
+
+                const hint = document.createElement('p');
+                hint.className = 'modal-desc';
+                hint.innerText = item.fileAvailable
+                    ? 'This file is persisted externally outside PostgreSQL. You can activate it as your RAG chat context or download the original file.'
+                    : 'Metadata is present, but the underlying storage file is missing on disk.';
+                bodyEl.appendChild(hint);
+
+                const activateBtn = document.createElement('button');
+                activateBtn.type = 'button';
+                activateBtn.className = 'modal-btn-primary';
+                activateBtn.innerText = 'Use in Chat';
+                activateBtn.onclick = async () => {
+                    await activateSavedDocument(item.id);
+                    closeLibraryModal();
+                };
+
+                const dlLink = document.createElement('a');
+                dlLink.href = `/api/library/documents/${item.id}/download`;
+                dlLink.className = 'modal-btn-cancel';
+                dlLink.style.textDecoration = 'none';
+                dlLink.innerText = 'Download';
+
+                footerEl.appendChild(delBtn);
+                footerEl.appendChild(dlLink);
+                footerEl.appendChild(activateBtn);
+                footerEl.appendChild(closeBtn);
+            } else if (category === 'notes') {
+                iconEl.innerText = '📝';
+                titleEl.innerText = item.title || 'Saved Note';
+
+                const meta = document.createElement('div');
+                meta.className = 'library-detail-meta';
+                meta.innerText = `${formatSourceType(item.sourceType)}${item.documentName ? ' • ' + item.documentName : ''} • ${formatShortDate(item.createdAt)}`;
+                bodyEl.appendChild(meta);
+
+                const pre = document.createElement('div');
+                pre.className = 'library-note-content';
+                pre.innerText = item.content || '';
+                bodyEl.appendChild(pre);
+
+                footerEl.appendChild(delBtn);
+                footerEl.appendChild(closeBtn);
+            } else if (category === 'quizzes') {
+                iconEl.innerText = '🎯';
+                titleEl.innerText = item.title || 'Saved Quiz';
+
+                const meta = document.createElement('div');
+                meta.className = 'library-detail-meta';
+                meta.innerText = `${item.questionCount} questions${item.documentName ? ' • ' + item.documentName : ''} • ${formatShortDate(item.createdAt)}`;
+                bodyEl.appendChild(meta);
+
+                (item.questions || []).forEach(q => {
+                    const qCard = document.createElement('div');
+                    qCard.className = 'library-quiz-card';
+
+                    const qTitle = document.createElement('div');
+                    qTitle.className = 'library-quiz-question';
+                    qTitle.innerText = `Q${q.questionOrder}: ${q.questionText}`;
+                    qCard.appendChild(qTitle);
+
+                    const opts = [
+                        ['A', q.optionA],
+                        ['B', q.optionB],
+                        ['C', q.optionC],
+                        ['D', q.optionD]
+                    ];
+                    const feedback = document.createElement('div');
+                    feedback.className = 'library-quiz-feedback';
+                    feedback.style.display = 'none';
+
+                    opts.forEach(([letter, text]) => {
+                        const optBtn = document.createElement('button');
+                        optBtn.type = 'button';
+                        optBtn.className = 'library-quiz-option';
+                        optBtn.innerText = `${letter}) ${text}`;
+                        optBtn.onclick = () => {
+                            qCard.querySelectorAll('.library-quiz-option').forEach(b => b.classList.remove('opt-correct', 'opt-wrong'));
+                            const isCorrect = letter === q.correctOption;
+                            optBtn.classList.add(isCorrect ? 'opt-correct' : 'opt-wrong');
+                            feedback.style.display = 'block';
+                            feedback.innerText = `${isCorrect ? '✓ Correct!' : '✕ Answer: ' + q.correctOption}${q.explanation ? ' — ' + q.explanation : ''}`;
+                        };
+                        qCard.appendChild(optBtn);
+                    });
+
+                    qCard.appendChild(feedback);
+                    bodyEl.appendChild(qCard);
+                });
+
+                footerEl.appendChild(delBtn);
+                footerEl.appendChild(closeBtn);
+            } else if (category === 'flashcards') {
+                iconEl.innerText = '⚡';
+                titleEl.innerText = item.deckTitle || 'Flashcard';
+
+                const meta = document.createElement('div');
+                meta.className = 'library-detail-meta';
+                meta.innerText = `Card #${item.cardOrder}${item.documentName ? ' • ' + item.documentName : ''} • ${formatShortDate(item.createdAt)}`;
+                bodyEl.appendChild(meta);
+
+                const flipBox = document.createElement('div');
+                flipBox.className = 'library-flashcard-box';
+                const label = document.createElement('div');
+                label.className = 'library-flashcard-side';
+                label.innerText = 'FRONT (Prompt)';
+                const face = document.createElement('div');
+                face.className = 'library-flashcard-text';
+                face.innerText = item.frontText || '';
+                let showingBack = false;
+                const flipBtn = document.createElement('button');
+                flipBtn.type = 'button';
+                flipBtn.className = 'modal-btn-primary';
+                flipBtn.innerText = 'Flip Card';
+                flipBtn.onclick = () => {
+                    showingBack = !showingBack;
+                    label.innerText = showingBack ? 'BACK (Answer)' : 'FRONT (Prompt)';
+                    face.innerText = showingBack ? (item.backText || '') : (item.frontText || '');
+                };
+
+                flipBox.appendChild(label);
+                flipBox.appendChild(face);
+                bodyEl.appendChild(flipBox);
+
+                footerEl.appendChild(delBtn);
+                footerEl.appendChild(flipBtn);
+                footerEl.appendChild(closeBtn);
+            }
+
+            modal.classList.add('modal-active', 'active');
+            modal.setAttribute('aria-hidden', 'false');
+        }
+
+        function closeLibraryModal() {
+            const modal = document.getElementById('libraryModal');
+            if (!modal) return;
+            modal.classList.remove('modal-active', 'active');
+            modal.setAttribute('aria-hidden', 'true');
+        }
+
+        async function deleteLibraryItem(category, id) {
+            if (!confirm('Delete this saved item permanently?')) return false;
+            try {
+                const headers = {};
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+                const res = await fetch(`/api/library/${category}/${id}`, { method: 'DELETE', headers });
+                if (!res.ok) throw new Error('Delete failed');
+                showToast('Item deleted from library', 'info');
+                loadLibraryTab(category);
+                if (category === 'documents') checkCurrentDoc();
+                return true;
+            } catch (err) {
+                showToast('Failed to delete item', 'error');
+                return false;
+            }
+        }
+
+        function openNewNoteModal() {
+            const modal = document.getElementById('newNoteModal');
+            const errEl = document.getElementById('newNoteError');
+            if (errEl) { errEl.style.display = 'none'; errEl.innerText = ''; }
+            const titleEl = document.getElementById('newNoteTitle');
+            const contentEl = document.getElementById('newNoteContent');
+            if (titleEl) titleEl.value = '';
+            if (contentEl) contentEl.value = '';
+            if (modal) {
+                modal.classList.add('modal-active', 'active');
+                modal.setAttribute('aria-hidden', 'false');
+                setTimeout(() => titleEl?.focus(), 100);
+            }
+        }
+
+        function closeNewNoteModal() {
+            const modal = document.getElementById('newNoteModal');
+            if (!modal) return;
+            modal.classList.remove('modal-active', 'active');
+            modal.setAttribute('aria-hidden', 'true');
+        }
+
+        async function submitCustomNote(e) {
+            if (e) e.preventDefault();
+            const title = document.getElementById('newNoteTitle')?.value?.trim() || '';
+            const content = document.getElementById('newNoteContent')?.value?.trim() || '';
+            const errEl = document.getElementById('newNoteError');
+            if (!title || !content) {
+                if (errEl) { errEl.innerText = 'Both title and content are required.'; errEl.style.display = 'block'; }
+                return;
+            }
+            try {
+                const headers = { 'Content-Type': 'application/json' };
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+                const res = await fetch('/api/library/notes', {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({ title, content })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    if (errEl) { errEl.innerText = data.error || 'Could not save note.'; errEl.style.display = 'block'; }
+                    return;
+                }
+                closeNewNoteModal();
+                showToast('Study note saved!', 'success');
+                switchLibraryTab('notes');
+            } catch (err) {
+                if (errEl) { errEl.innerText = 'Network error saving note.'; errEl.style.display = 'block'; }
+            }
+        }
+
+        function formatBytes(bytes) {
+            if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+            if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+            return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+        }
+
+        function formatShortDate(iso) {
+            if (!iso) return '';
+            const d = new Date(iso);
+            return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString();
+        }
+
+        function formatSourceType(type) {
+            if (type === 'DOCUMENT_SUMMARY') return 'Summary';
+            if (type === 'YOUTUBE_SUMMARY') return 'YouTube';
+            return 'Note';
+        }
     </script>
 </body>
 </html>

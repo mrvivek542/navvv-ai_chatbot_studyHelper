@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * RateLimitingFilter protects API endpoints against Denial of Service (DoS),
  * brute-force attempts, and Gemini AI quota exhaustion.
  *
- * Implements a memory-efficient sliding-window token counter per IP address.
+ * Implements sliding-window token counters per client session and IP address.
  */
 @Component
 @Order(1)
@@ -26,6 +26,12 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     private static final int MAX_GENERAL_REQUESTS_PER_MINUTE = 120;
     private static final int MAX_AI_REQUESTS_PER_MINUTE = 30;
+
+    private final UserSessionResolver sessionResolver;
+
+    public RateLimitingFilter(UserSessionResolver sessionResolver) {
+        this.sessionResolver = sessionResolver;
+    }
 
     private static class ClientBucket {
         long windowStart = System.currentTimeMillis();
@@ -57,12 +63,12 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             return;
         }
 
-        String clientIp = extractClientIp(request);
+        String clientKey = extractClientKey(request);
         long now = System.currentTimeMillis();
 
         periodicCleanup(now);
 
-        ClientBucket bucket = clientBuckets.computeIfAbsent(clientIp, k -> new ClientBucket());
+        ClientBucket bucket = clientBuckets.computeIfAbsent(clientKey, k -> new ClientBucket());
         bucket.resetIfExpired(now);
 
         // Check general request limit
@@ -71,7 +77,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             return;
         }
 
-        // Check AI / tool intensive limit
+        // Check AI / tool intensive limit (including /api/study/)
         if (isAiIntensiveEndpoint(path)) {
             if (bucket.aiCount.incrementAndGet() > MAX_AI_REQUESTS_PER_MINUTE) {
                 sendRateLimitResponse(response, "AI generation request limit reached. Please wait a minute before requesting more AI summaries or questions.");
@@ -89,16 +95,19 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     private boolean isAiIntensiveEndpoint(String path) {
         return path.contains("/api/chat/send")
+                || path.contains("/api/study/")
                 || path.contains("/api/tools/")
                 || path.contains("/api/modern/");
     }
 
-    private String extractClientIp(HttpServletRequest request) {
-        String xForwarded = request.getHeader("X-Forwarded-For");
-        if (xForwarded != null && !xForwarded.trim().isEmpty()) {
-            return xForwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+    /**
+     * Binds rate-limiting to both physical remote address and user session identifier
+     * to prevent rate-limit bypass via spoofed X-Forwarded-For headers.
+     */
+    private String extractClientKey(HttpServletRequest request) {
+        String remoteAddr = request.getRemoteAddr();
+        String ownerId = sessionResolver.resolveOwnerId(request);
+        return remoteAddr + "_" + ownerId;
     }
 
     private void sendRateLimitResponse(HttpServletResponse response, String message) throws IOException {

@@ -22,11 +22,10 @@ public class ChatMessage {
     @Column(nullable = false, length = 16)
     private String sender; // "user" or "ai"
 
-    @Lob
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
 
-    @Column(nullable = false)
+    @Column(name = "created_at", nullable = false)
     private LocalDateTime timestamp;
 
     @ManyToOne(fetch = FetchType.LAZY)

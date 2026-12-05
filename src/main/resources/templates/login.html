@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In — StudyMind AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body class="auth-body">
+    <!-- Ambient Background Neon Blobs & Cyber Grid matching main web app -->
+    <div class="ambient-glow glow-1" aria-hidden="true"></div>
+    <div class="ambient-glow glow-2" aria-hidden="true"></div>
+    <div class="ambient-glow glow-3" aria-hidden="true"></div>
+    <div class="cyber-grid" aria-hidden="true"></div>
+
+    <!-- Fixed Glass Navigation Bar -->
+    <header class="auth-top-nav">
+        <a th:href="@{/}" class="nav-brand" aria-label="StudyMind AI Home">
+            <div class="logo-badge">✦</div>
+            <span class="nav-brand-text">StudyMind <span class="nav-brand-highlight">AI</span></span>
+        </a>
+        <div class="auth-nav-actions">
+            <button class="nav-theme-toggle" onclick="toggleTheme()" title="Toggle Dark/Light Mode" aria-label="Toggle Theme">
+                <span id="authThemeIcon">☀️</span>
+            </button>
+            <a th:href="@{/}" class="auth-nav-home-link">
+                <span>← Back to Home</span>
+            </a>
+        </div>
+    </header>
+
+    <!-- Centered Content Stage -->
+    <main class="auth-main-stage">
+        <div class="auth-container">
+            <div class="auth-header">
+                <div class="hero-pill auth-pill">
+                    <span class="hero-pill-pulse"></span>
+                    <span>Student Authentication • StudyMind AI</span>
+                </div>
+                <h1 class="auth-title">Welcome back to <span class="gradient-text">StudyMind</span></h1>
+                <p class="auth-subtitle">Sign in to access your private course documents, in-memory RAG notes, and multi-turn study history.</p>
+            </div>
+
+            <div class="auth-card" data-tilt>
+                <!-- Error Notification Banner -->
+                <div th:if="${errorMessage}" class="auth-alert auth-alert-error" role="alert" aria-live="assertive">
+                    <span class="alert-icon">✕</span>
+                    <span th:text="${errorMessage}">Invalid credentials.</span>
+                </div>
+
+                <!-- Success Notification Banner -->
+                <div th:if="${successMessage}" class="auth-alert auth-alert-success" role="status" aria-live="polite">
+                    <span class="alert-icon">✓</span>
+                    <span th:text="${successMessage}">Account updated.</span>
+                </div>
+
+                <form th:action="@{/login}" method="post" class="auth-form" novalidate>
+                    <div class="form-group">
+                        <label for="username" class="form-label">
+                            <span>Username or Email</span>
+                        </label>
+                        <div class="input-wrapper">
+                            <span class="input-icon">👤</span>
+                            <input 
+                                type="text" 
+                                id="username" 
+                                name="username" 
+                                class="form-input" 
+                                placeholder="student or student@university.edu" 
+                                required 
+                                autofocus
+                                autocomplete="username"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="label-row">
+                            <label for="password" class="form-label">
+                                <span>Password</span>
+                            </label>
+                            <span class="form-hint-note">Use your registered password</span>
+                        </div>
+                        <div class="input-wrapper">
+                            <span class="input-icon">🔑</span>
+                            <input 
+                                type="password" 
+                                id="password" 
+                                name="password" 
+                                class="form-input" 
+                                placeholder="••••••••••••" 
+                                required 
+                                autocomplete="current-password"
+                            />
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn-auth-primary">
+                        <span>Sign In to Study Workspace</span>
+                        <span class="auth-btn-arrow" aria-hidden="true">➔</span>
+                    </button>
+                </form>
+
+                <footer class="auth-footer">
+                    <p class="auth-switch-text">
+                        New to StudyMind? 
+                        <a th:href="@{/register}" class="auth-link">Create a student account</a>
+                    </p>
+                    <div class="auth-note-box">
+                        <span class="note-icon">ℹ️</span>
+                        <span><strong>Password Recovery Notice:</strong> StudyMind accounts run on a self-contained local database without an outbound SMTP mail service. To reset credentials, please contact your university administrator or instructor.</span>
+                    </div>
+                </footer>
+            </div>
+
+            <!-- Trust / Architecture Chips -->
+            <div class="auth-trust-badges">
+                <span class="auth-badge-chip">🔒 100% In-Memory Isolation</span>
+                <span class="auth-badge-chip">⚡ Java 21 & Gemini 3.5</span>
+                <span class="auth-badge-chip">📚 Grounded Citations</span>
+            </div>
+        </div>
+    </main>
+
+    <!-- Theme Synchronization & Interactive 3D Card Physics -->
+    <script>
+        function initTheme() {
+            const savedTheme = localStorage.getItem('studymind-theme') || 'dark';
+            document.documentElement.setAttribute('data-theme', savedTheme);
+            updateThemeIcon(savedTheme);
+        }
+
+        function toggleTheme() {
+            const current = document.documentElement.getAttribute('data-theme') || 'dark';
+            const next = current === 'dark' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-theme', next);
+            localStorage.setItem('studymind-theme', next);
+            updateThemeIcon(next);
+        }
+
+        function updateThemeIcon(theme) {
+            const icon = document.getElementById('authThemeIcon');
+            if (icon) {
+                icon.innerText = theme === 'dark' ? '☀️' : '🌙';
+            }
+        }
+
+        function initAuthTilt() {
+            const card = document.querySelector('[data-tilt]');
+            if (!card) return;
+            card.addEventListener('mousemove', (e) => {
+                const rect = card.getBoundingClientRect();
+                const x = e.clientX - rect.left - rect.width / 2;
+                const y = e.clientY - rect.top - rect.height / 2;
+                const rotX = -(y / rect.height) * 8;
+                const rotY = (x / rect.width) * 8;
+                card.style.transform = `perspective(1000px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) translateY(-3px)`;
+            });
+            card.addEventListener('mouseleave', () => {
+                card.style.transform = '';
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            initAuthTilt();
+        });
+    </script>
+</body>
+</html>
